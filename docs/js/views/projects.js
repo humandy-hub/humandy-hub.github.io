@@ -3,6 +3,7 @@ import { state, user, userName, activeUsers, isAdmin } from '../store.js';
 import { $, esc, avatar, fmt, todayStr, addDays, renderBody, modal, confirmBox, toast, attachMentions, ago } from '../util.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
+import { rank } from './access.js';
 
 /* 项目管理：概览 / 我的任务 / 全部任务 / 各分类看板 / 项目详情 / 管理分类 */
 
@@ -20,6 +21,10 @@ const stageName = (sec, id) => t(sec?.stages.find((s) => s.id === id)?.name || i
 const isClosed = (p) => { const s = sectionOf(p.sectionId); return s && s.stages.length > 1 && p.stage === s.stages[s.stages.length - 1].id; };
 const tasksOf = (pid) => D.tasks.filter((x) => x.projectId === pid);
 const overdue = (d, done) => d && !done && d < todayStr();
+/* 权限（后台给的 myLevel）：none / view / contribute / edit / manage */
+const can = (s, level) => !!s && rank(s.myLevel || 'none') >= rank(level);
+const creatable = () => D.sections.filter((s) => can(s, 'contribute'));
+const canTask = (x) => projectOf(x.projectId)?.canEdit || x.assigneeId === state.me.id;
 
 function dueText(d, done) {
   if (!d) return '';
@@ -41,7 +46,7 @@ function shell(active, inner) {
   return `
     <div class="pm">
       <aside class="pm-side">
-        <button class="btn btn-primary btn-block" id="pm-new">${icon('plus', 16)} ${t('新项目')}</button>
+        ${creatable().length || isAdmin() ? `<button class="btn btn-primary btn-block" id="pm-new">${icon('plus', 16)} ${t('新项目')}</button>` : ''}
         <nav>
           ${link('dash', '#/projects', 'grid', t('概览'))}
           ${link('mine', '#/projects/mine', 'user', t('我的任务'), mine ? `<em>${mine}</em>` : '')}
@@ -60,8 +65,8 @@ function shell(active, inner) {
 
 function bindShell(sectionId) {
   $('#pm-new')?.addEventListener('click', () => {
-    if (!D.sections.length) return toast(isAdmin() ? t('请先建立一个分类') : t('还没有分类，请联系管理员建立'), 'error');
-    projectForm(null, sectionId);
+    if (!creatable().length) return toast(isAdmin() ? t('请先建立一个分类') : t('还没有分类，请联系管理员建立'), 'error');
+    projectForm(null, can(sectionOf(sectionId), 'contribute') ? sectionId : undefined);
   });
 }
 
@@ -232,7 +237,7 @@ export async function allTasks(query) {
         const col = list.filter((x) => x.status === st);
         return `<div class="col" data-drop="${st}"><div class="col-head"><i class="st-dot st-${st}"></i>${S[st]}<small>${col.length}</small></div>
           <div class="col-body">${col.map((x) => { const p = projectOf(x.projectId); const u = user(x.assigneeId); return `
-            <div class="kcard" draggable="true" data-drag="${x.id}">
+            <div class="kcard ${canTask(x) ? '' : 'locked'}" draggable="${canTask(x) ? 'true' : 'false'}" data-drag="${x.id}">
               <div class="kc-top">${esc(p?.title || '')}</div>
               <a href="#" class="kc-title" data-open="${x.id}">${esc(x.title)}</a>
               <div class="kc-foot">${dueText(x.dueDate, st === 'done')}<span class="grow"></span>${u ? avatar(u, 22) : ''}</div>
@@ -275,7 +280,7 @@ export async function section(id, query) {
   const card = (p) => {
     const pr = progress(p.id);
     return `
-      <div class="kcard" draggable="true" data-drag="${p.id}">
+      <div class="kcard ${p.canEdit ? '' : 'locked'}" draggable="${p.canEdit ? 'true' : 'false'}" data-drag="${p.id}">
         ${p.client ? `<div class="kc-top">${esc(p.client)}</div>` : ''}
         <a class="kc-title" href="#/projects/p/${p.id}">${esc(p.title)}</a>
         ${pr.total ? `<div class="kc-progress"><span style="width:${pr.pct}%"></span></div>` : ''}
@@ -290,10 +295,10 @@ export async function section(id, query) {
   $('#view').innerHTML = shell('s:' + id, `
     <div class="page-head"><div><div class="eyebrow"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i> ${t('分类')}</div><h1>${esc(s.name)}</h1><p class="muted small">${t('{n} 个项目', { n: list.length })}</p></div>
       <div class="head-actions">
-        ${isAdmin() ? `<button class="btn btn-ghost btn-sm" id="sec-edit">${icon('settings', 15)} ${t('设定')}</button>` : ''}
+        ${can(s, 'manage') ? `<button class="btn btn-ghost btn-sm" id="sec-edit">${icon('settings', 15)} ${t('设定')}</button>` : ''}
         <button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button>
         <div class="toggle"><a class="${view === 'board' ? 'active' : ''}" href="${qs({ view: 'board' })}">${icon('board', 15)} ${t('看板')}</a><a class="${view === 'table' ? 'active' : ''}" href="${qs({ view: 'table' })}">${icon('list', 15)} ${t('表格')}</a></div>
-        <button class="btn btn-primary btn-sm" id="sec-new">${icon('plus', 15)} ${t('新项目')}</button>
+        ${can(s, 'contribute') ? `<button class="btn btn-primary btn-sm" id="sec-new">${icon('plus', 15)} ${t('新项目')}</button>` : `<span class="pill" title="${t('你在这个分类只能检视')}">${t('只能检视')}</span>`}
       </div></div>
     <div class="filters">
       <label class="search">${icon('search', 15)}<input id="q" placeholder="${t('搜寻项目或客户')}" value="${esc(query.get('q') || '')}"></label>
@@ -311,7 +316,7 @@ export async function section(id, query) {
             <td>${dueText(p.dueDate, isClosed(p)) || '<span class="muted">—</span>'}</td><td class="muted small">${ago(p.updatedAt)}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty small">${t('这个分类还没有项目')}</td></tr>`}
         </tbody></table></div>`}`);
   bindShell(id);
-  $('#sec-new').addEventListener('click', () => projectForm(null, id));
+  $('#sec-new')?.addEventListener('click', () => projectForm(null, id));
   $('#sec-edit')?.addEventListener('click', () => sectionForm(s));
   $('#q').addEventListener('change', (e) => (location.hash = qs({ q: e.target.value })));
   $('#who').addEventListener('change', (e) => (location.hash = qs({ who: e.target.value })));
@@ -357,7 +362,7 @@ export async function detail(id) {
     <a class="back" href="#/projects/s/${s.id}">${icon('arrowLeft', 15)} ${esc(s.name)}</a>
     <div class="page-head"><div>${p.client ? `<div class="eyebrow">${esc(p.client)}</div>` : ''}<h1>${esc(p.title)}</h1></div>
       <div class="head-actions">${p.canEdit ? `<button class="btn btn-ghost btn-sm" id="p-edit">${icon('edit', 15)} ${t('编辑')}</button>` : ''}
-        ${p.canEdit && (isAdmin() || p.ownerId === state.me.id || p.createdBy === state.me.id) ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del">${icon('trash', 15)}</button>` : ''}</div></div>
+        ${p.canDelete ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del">${icon('trash', 15)}</button>` : ''}</div></div>
     <div class="stage-track">${s.stages.map((st, i) => {
       const idx = s.stages.findIndex((x) => x.id === p.stage);
       return `<button class="stage-step ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}" data-stage="${esc(st.id)}" ${p.canEdit ? '' : 'disabled'}><span>${i + 1}</span>${esc(t(st.name))}</button>`;
@@ -442,7 +447,9 @@ export async function detail(id) {
 /* ---------------- 表单 ---------------- */
 function projectForm(p, sectionId) {
   const users = activeUsers();
-  const secId = p?.sectionId || sectionId || D.sections[0]?.id;
+  // 只列出可以新增项目的分类（编辑时保留项目原本的分类）
+  const secs = D.sections.filter((s) => can(s, 'contribute') || s.id === p?.sectionId);
+  const secId = p?.sectionId || sectionId || secs[0]?.id;
   const stageOptions = (sid, cur) => (sectionOf(sid)?.stages || []).map((st) => `<option value="${esc(st.id)}" ${cur === st.id ? 'selected' : ''}>${esc(t(st.name))}</option>`).join('');
   modal({
     title: p ? t('编辑项目') : t('新项目'),
@@ -450,7 +457,7 @@ function projectForm(p, sectionId) {
     submitText: p ? t('保存') : t('建立'),
     body: `
       <div class="row2">
-        <label>${t('分类')}<select name="sectionId">${D.sections.map((s) => `<option value="${s.id}" ${s.id === secId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+        <label>${t('分类')}<select name="sectionId">${secs.map((s) => `<option value="${s.id}" ${s.id === secId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
         <label>${t('阶段')}<select name="stage">${stageOptions(secId, p?.stage)}</select></label>
       </div>
       <label>${t('项目名称')}<input name="title" maxlength="150" required value="${esc(p?.title || '')}" placeholder="${t('例如：ABC 公司 AI 行销内训')}"></label>

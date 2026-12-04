@@ -45,7 +45,7 @@ function routes_() {
 
     'library.folders': { fn: libraryFolders_ },
     'library.items': { fn: libraryItems_ },
-    'library.saveFolder': { roles: MANAGE, write: true, fn: librarySaveFolder_ },
+    'library.saveFolder': { write: true, fn: librarySaveFolder_ },
     'library.deleteFolder': { roles: MANAGE, write: true, fn: libraryDeleteFolder_ },
     'library.upload': { write: true, fn: libraryUpload_ },
     'library.addLink': { write: true, fn: libraryAddLink_ },
@@ -65,7 +65,10 @@ function routes_() {
     'projects.delete': { write: true, fn: projectsDelete_ },
     'tasks.save': { write: true, fn: tasksSave_ },
     'tasks.delete': { write: true, fn: tasksDelete_ },
-    'sections.save': { roles: ['admin'], write: true, fn: sectionsSave_ },
+    'sections.save': { write: true, fn: sectionsSave_ },
+    'access.matrix': { roles: ['admin'], fn: accessMatrix_ },
+    'access.set': { roles: ['admin'], write: true, fn: accessSet_ },
+    'access.setDefault': { roles: ['admin'], write: true, fn: accessSetDefault_ },
     'sections.delete': { roles: ['admin'], write: true, fn: sectionsDelete_ },
 
     'sales.list': { fn: salesList_ },

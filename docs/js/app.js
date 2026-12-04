@@ -8,6 +8,7 @@ import * as library from './views/library.js';
 import * as calendar from './views/calendar.js';
 import * as members from './views/members.js';
 import * as admin from './views/admin.js';
+import * as access from './views/access.js';
 import * as projects from './views/projects.js';
 import * as sales from './views/sales.js';
 import { icon } from './icons.js';
@@ -32,6 +33,7 @@ const ROUTES = [
   [/^\/calendar$/, (m, q) => calendar.view(q)],
   [/^\/members$/, () => members.view()],
   [/^\/admin$/, () => admin.view()],
+  [/^\/admin\/access$/, () => access.view()],
   [/^\/projects$/, () => projects.dashboard()],
   [/^\/projects\/mine$/, (m, q) => projects.mine(q)],
   [/^\/projects\/tasks$/, (m, q) => projects.allTasks(q)],

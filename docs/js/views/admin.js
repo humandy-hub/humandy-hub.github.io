@@ -2,6 +2,7 @@ import { call } from '../api.js';
 import { state, isAdmin, ROLE_LABEL } from '../store.js';
 import { $, esc, avatar, modal, confirmBox, toast } from '../util.js';
 import { t } from '../i18n.js';
+import { adminTabs } from './access.js';
 
 export async function view() {
   const view = $('#view');
@@ -14,6 +15,7 @@ export async function view() {
   const users = [...d.users].sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'active' ? -1 : 1));
   view.innerHTML = `
     <div class="members-head"><h2>${t('成员管理')}</h2><button class="btn btn-primary" id="add">${t('＋ 加入成员')}</button></div>
+    ${adminTabs('members')}
     <p class="muted">${t('只有名单上、状态为「启用」的 Google email 才能登录。停用后，那个人在所有设备上会立刻被登出，但他发过的内容会保留。')}</p>
     <div class="card table-wrap">
       <table class="admin-table">

@@ -91,7 +91,7 @@ function seed() {
     sale('s4', y + '-08-14', 'XYZ 银行领导力工作坊（第一期）', 'XYZ Bank', 24000, [['u3', 10000], ['u1', 8000], ['u2', 4000]]),
     sale('s5', y + '-11-05', 'ABC 公司 AI 行销内训（订金）', 'ABC Sdn Bhd', 9000, [['u2', 5000], ['u3', 2000], ['u4', 1000]]),
   ];
-  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, sessions: {} };
+  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, access: [], sessions: {} };
 }
 
 function load() {
@@ -100,7 +100,7 @@ function load() {
   if (!db) db = seed();
   // 旧的演示资料没有新功能的资料，补上
   const fresh = seed();
-  for (const k of ['sections', 'projects', 'tasks', 'sales']) if (!db[k]) db[k] = fresh[k];
+  for (const k of ['sections', 'projects', 'tasks', 'sales', 'access']) if (!db[k]) db[k] = fresh[k];
   return db;
 }
 function save() {
@@ -115,6 +115,19 @@ export function demoUsers() {
 }
 
 const canManage = (u) => u.role === 'admin' || u.role === 'core';
+/* 权限（和后台 Access.js 一样）：none / view / contribute / edit / manage */
+const LEVELS = ['none', 'view', 'contribute', 'edit', 'manage'];
+const rank = (l) => Math.max(0, LEVELS.indexOf(l));
+const defaultLevel = (area, row) => (LEVELS.includes(row.defaultLevel) ? row.defaultLevel : area === 'folder' ? (row.memberUpload ? 'contribute' : 'view') : 'contribute');
+function levelOf(me, area, row) {
+  if (me.role === 'admin') return 'manage';
+  const own = db.access.find((a) => a.userId === me.id && a.area === area && a.areaId === row.id);
+  if (own) return own.level;
+  const d = defaultLevel(area, row);
+  return me.role === 'core' && rank(d) < rank('edit') ? 'edit' : d;
+}
+const atLeast = (me, area, row, level) => !!row && rank(levelOf(me, area, row)) >= rank(level);
+const noLevel = () => fail('你在这个分类没有足够的权限', 403);
 const pubPost = (p, full) => {
   const commentCount = db.comments.filter((c) => c.parentId === p.id && !c.deleted).length;
   return { ...p, body: full ? p.body : p.body.slice(0, 240), commentCount };
@@ -204,6 +217,7 @@ const handlers = {
     if (r.parentType === 'project') {
       const pr = db.projects.find((x) => x.id === r.parentId && !x.deleted);
       if (!pr) return fail('找不到这个项目', 404);
+      if (!canSeeP(pr, me)) return fail('你没有权限看这个项目', 403);
       if (!String(r.body || '').trim()) return fail('请填写留言内容');
       const c = { id: uid(), parentType: 'project', parentId: pr.id, authorId: me.id, body: r.body.trim(), createdAt: now() };
       db.comments.push(c);
@@ -228,47 +242,54 @@ const handlers = {
     return true;
   },
 
-  'library.folders': () => db.folders.filter((f) => !f.deleted).sort((a, b) => a.sort - b.sort)
-    .map((f) => ({ ...f, count: db.items.filter((i) => i.folderId === f.id && !i.deleted).length })),
-  'library.items': (r) => db.items.filter((i) => i.folderId === r.folderId && !i.deleted).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  'library.folders': (r, me) => db.folders.filter((f) => !f.deleted && atLeast(me, 'folder', f, 'view')).sort((a, b) => a.sort - b.sort)
+    .map((f) => ({ ...f, defaultLevel: defaultLevel('folder', f), myLevel: levelOf(me, 'folder', f), count: db.items.filter((i) => i.folderId === f.id && !i.deleted).length })),
+  'library.items': (r, me) => !atLeast(me, 'folder', db.folders.find((f) => f.id === r.folderId), 'view') ? noLevel() : db.items.filter((i) => i.folderId === r.folderId && !i.deleted).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .map(({ data, ...i }) => ({ ...i, isFile: !!i.fileName })),
   'library.saveFolder': (r, me) => {
-    if (!canManage(me)) return fail('你没有权限做这件事', 403);
+    let f = db.folders.find((x) => x.id === r.id && !x.deleted);
+    if (r.id && !f) return fail('找不到这个分类', 404);
+    if (f ? !atLeast(me, 'folder', f, 'manage') : !canManage(me)) return fail('你没有权限做这件事', 403);
     if (!String(r.name || '').trim()) return fail('请填写分类名称');
-    let f = db.folders.find((x) => x.id === r.id);
-    if (!f) db.folders.push((f = { id: uid() }));
-    Object.assign(f, { name: r.name.trim(), description: r.description, sort: Number(r.sort || 0), memberUpload: !!r.memberUpload });
+    if (!f) db.folders.push((f = { id: uid(), defaultLevel: LEVELS.includes(r.defaultLevel) ? r.defaultLevel : 'view' }));
+    else if (me.role === 'admin' && LEVELS.includes(r.defaultLevel)) f.defaultLevel = r.defaultLevel;
+    Object.assign(f, { name: r.name.trim(), description: r.description, sort: Number(r.sort || 0) });
+    f.memberUpload = rank(defaultLevel('folder', f)) >= rank('contribute');
     return f;
   },
   'library.deleteFolder': (r, me) => {
+    if (!canManage(me)) return fail('只有管理员和 Core 可以删除分类', 403);
     if (db.items.some((i) => i.folderId === r.id && !i.deleted)) return fail('分类里还有资料，请先删除或移走里面的资料');
     db.folders.find((x) => x.id === r.id).deleted = true;
     return true;
   },
   'library.upload': (r, me) => {
     const f = db.folders.find((x) => x.id === r.folderId);
-    if (!canManage(me) && !f.memberUpload) return fail('这个分类只有管理员和 Core 可以上传', 403);
+    if (!atLeast(me, 'folder', f, 'contribute')) return fail('你在这个分类没有上传的权限', 403);
     const i = { id: uid(), folderId: f.id, title: r.title || r.fileName, description: r.description, fileName: r.fileName, mimeType: r.mimeType, size: Math.round(r.data.length * 0.75), url: '', data: r.data, uploadedBy: me.id, createdAt: now() };
     db.items.push(i);
-    notify(active().map((u) => u.id), me, 'library', `📁 ${me.name} 在「${f.name}」新增了：${i.title}`, '/library/' + f.id);
+    notify(active().filter((u) => atLeast(u, 'folder', f, 'view')).map((u) => u.id), me, 'library', `📁 ${me.name} 在「${f.name}」新增了：${i.title}`, '/library/' + f.id);
     return i;
   },
   'library.addLink': (r, me) => {
     const f = db.folders.find((x) => x.id === r.folderId);
-    if (!canManage(me) && !f.memberUpload) return fail('这个分类只有管理员和 Core 可以上传', 403);
+    if (!atLeast(me, 'folder', f, 'contribute')) return fail('你在这个分类没有上传的权限', 403);
     if (!/^https?:\/\//i.test(r.url || '')) return fail('链接要以 http:// 或 https:// 开头');
     if (!String(r.title || '').trim()) return fail('请填写标题');
     const i = { id: uid(), folderId: f.id, title: r.title, description: r.description, fileName: '', mimeType: '', size: 0, url: r.url, uploadedBy: me.id, createdAt: now() };
     db.items.push(i);
     return i;
   },
-  'library.download': (r) => {
+  'library.download': (r, me) => {
     const i = db.items.find((x) => x.id === r.id);
+    if (!atLeast(me, 'folder', db.folders.find((f) => f.id === i.folderId), 'view')) return noLevel();
     return { fileName: i.fileName, mimeType: i.mimeType, data: i.data };
   },
   'library.delete': (r, me) => {
     const i = db.items.find((x) => x.id === r.id);
-    if (i.uploadedBy !== me.id && !canManage(me)) return fail('只能删除自己上传的资料', 403);
+    const f = db.folders.find((x) => x.id === i.folderId);
+    const ok = (i.uploadedBy === me.id && atLeast(me, 'folder', f, 'contribute')) || atLeast(me, 'folder', f, 'edit');
+    if (!ok) return fail('只能删除自己上传的资料', 403);
     i.deleted = true;
     return true;
   },
@@ -324,20 +345,30 @@ const handlers = {
 
 /* ---------- 项目 ---------- */
 const liveSecs = () => db.sections.filter((x) => !x.deleted);
-const canEditP = (p, me) => canManage(me) || p.ownerId === me.id || p.createdBy === me.id || p.members.includes(me.id);
+const named = (p, me) => p.ownerId === me.id || p.createdBy === me.id || p.members.includes(me.id);
+const secOf = (p) => db.sections.find((x) => x.id === p.sectionId);
+const assigned = (p, me) => db.tasks.some((x) => x.projectId === p.id && !x.deleted && x.assigneeId === me.id);
+const canSeeP = (p, me) => atLeast(me, 'section', secOf(p), 'view') || named(p, me) || assigned(p, me);
+const canEditP = (p, me) => atLeast(me, 'section', secOf(p), 'edit') || named(p, me);
+const canDeleteP = (p, me) => atLeast(me, 'section', secOf(p), 'edit') || p.ownerId === me.id || p.createdBy === me.id;
+const pubSec = (s, me) => ({ ...s, defaultLevel: defaultLevel('section', s), myLevel: levelOf(me, 'section', s) });
 Object.assign(handlers, {
-  'projects.overview': () => {
-    const secs = liveSecs().sort((a, b) => a.sort - b.sort);
-    const ok = new Set(secs.map((x) => x.id));
-    const projects = db.projects.filter((p) => !p.deleted && ok.has(p.sectionId)).map((p) => ({ ...p, commentCount: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted).length }));
+  'projects.overview': (r, me) => {
+    const all = liveSecs().sort((a, b) => a.sort - b.sort);
+    const ok = new Set(all.map((x) => x.id));
+    const vis = db.projects.filter((p) => !p.deleted && ok.has(p.sectionId) && canSeeP(p, me));
+    const withP = new Set(vis.map((p) => p.sectionId));
+    const secs = all.filter((s) => atLeast(me, 'section', s, 'view') || withP.has(s.id)).map((s) => pubSec(s, me));
+    const projects = vis.map((p) => ({ ...p, canEdit: canEditP(p, me), commentCount: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted).length }));
     const okP = new Set(projects.map((p) => p.id));
     return { sections: secs, projects, tasks: db.tasks.filter((x) => !x.deleted && okP.has(x.projectId)) };
   },
   'projects.get': (r, me) => {
     const p = db.projects.find((x) => x.id === r.id && !x.deleted);
     if (!p) return fail('找不到这个项目', 404);
+    if (!canSeeP(p, me)) return fail('你没有权限看这个项目', 403);
     return {
-      project: { ...p, canEdit: canEditP(p, me) }, section: db.sections.find((x) => x.id === p.sectionId),
+      project: { ...p, canEdit: canEditP(p, me), canDelete: canDeleteP(p, me) }, section: pubSec(secOf(p), me),
       tasks: db.tasks.filter((x) => x.projectId === p.id && !x.deleted),
       comments: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted),
     };
@@ -348,6 +379,7 @@ Object.assign(handlers, {
     if (ex && !canEditP(ex, me)) return fail('只有项目负责人、参与成员或管理员可以修改', 403);
     const sec = db.sections.find((x) => x.id === (r.sectionId || ex?.sectionId) && !x.deleted);
     if (!sec) return fail('请选择分类');
+    if ((!ex || sec.id !== ex.sectionId) && !atLeast(me, 'section', sec, 'contribute')) return noLevel();
     if (!ex && !String(r.title || '').trim()) return fail('请填写项目名称');
     const p = ex || { id: uid(), createdBy: me.id, createdAt: now(), members: [], ownerId: me.id, stage: sec.stages[0].id, deleted: false };
     for (const k of ['sectionId', 'stage', 'title', 'client', 'dueDate', 'ownerId', 'members', 'description', 'conclusion']) if (r[k] !== undefined) p[k] = r[k];
@@ -356,7 +388,12 @@ Object.assign(handlers, {
     if (!ex) db.projects.push(p);
     return p;
   },
-  'projects.delete': (r, me) => { const p = db.projects.find((x) => x.id === r.id); p.deleted = true; return true; },
+  'projects.delete': (r, me) => {
+    const p = db.projects.find((x) => x.id === r.id);
+    if (!canDeleteP(p, me)) return fail('你没有权限做这件事', 403);
+    p.deleted = true;
+    return true;
+  },
   'tasks.save': (r, me) => {
     const ex = r.id && db.tasks.find((x) => x.id === r.id && !x.deleted);
     if (!ex && !String(r.title || '').trim()) return fail('请填写任务名称');
@@ -370,8 +407,8 @@ Object.assign(handlers, {
   },
   'tasks.delete': (r) => { db.tasks.find((x) => x.id === r.id).deleted = true; return true; },
   'sections.save': (r, me) => {
-    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
     const ex = r.id && db.sections.find((x) => x.id === r.id);
+    if (ex ? !atLeast(me, 'section', ex, 'manage') : me.role !== 'admin') return fail(ex ? '你没有权限做这件事' : '只有管理员可以新增分类', 403);
     const s = ex || { id: uid(), deleted: false };
     s.name = r.name; s.color = r.color; s.sort = r.sort;
     s.stages = r.stages.map((x) => ({ id: x.id || 's' + uid().slice(0, 5), name: x.name }));
@@ -379,8 +416,37 @@ Object.assign(handlers, {
     return s;
   },
   'sections.delete': (r, me) => {
+    if (me.role !== 'admin') return fail('只有管理员可以删除分类', 403);
     if (db.projects.some((p) => p.sectionId === r.id && !p.deleted)) return fail('分类里还有项目，请先删除或移走里面的项目');
     db.sections.find((x) => x.id === r.id).deleted = true;
+    return true;
+  },
+  /* ---------- 权限表（只有管理员） ---------- */
+  'access.matrix': (r, me) => {
+    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
+    const sort = (a, b) => a.sort - b.sort;
+    return {
+      levels: LEVELS,
+      sections: liveSecs().sort(sort).map((s) => ({ id: s.id, name: s.name, color: s.color, defaultLevel: defaultLevel('section', s) })),
+      folders: db.folders.filter((f) => !f.deleted).sort(sort).map((f) => ({ id: f.id, name: f.name, defaultLevel: defaultLevel('folder', f) })),
+      grants: db.access.map(({ userId, area, areaId, level }) => ({ userId, area, areaId, level })),
+    };
+  },
+  'access.set': (r, me) => {
+    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
+    if (!['section', 'folder'].includes(r.area)) return fail('权限种类不正确');
+    if (r.level && !LEVELS.includes(r.level)) return fail('权限等级不正确');
+    db.access = db.access.filter((a) => !(a.userId === r.userId && a.area === r.area && a.areaId === r.areaId));
+    if (r.level) db.access.push({ id: uid(), userId: r.userId, area: r.area, areaId: r.areaId, level: r.level, updatedBy: me.id, updatedAt: now() });
+    return true;
+  },
+  'access.setDefault': (r, me) => {
+    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
+    if (!LEVELS.includes(r.level)) return fail('权限等级不正确');
+    const row = (r.area === 'section' ? db.sections : db.folders).find((x) => x.id === r.areaId && !x.deleted);
+    if (!row) return fail('找不到这个分类', 404);
+    row.defaultLevel = r.level;
+    if (r.area === 'folder') row.memberUpload = rank(r.level) >= rank('contribute');
     return true;
   },
   /* ---------- 业绩（和后台一样的隐私规则） ---------- */

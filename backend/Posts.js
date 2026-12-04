@@ -127,6 +127,7 @@ function commentsDelete_(req, me) {
 /** 项目里的留言：通知被 @ 的人（加 email），以及项目负责人和参与成员 */
 function projectCommentCreate_(req, me) {
   const p = liveProject_(req.parentId);
+  if (!canSeeProject_(p, me)) throw err_('你没有权限看这个项目', 403);
   const body = required_(text_(req.body, APP.TEXT_MAX), '留言内容');
   const c = Db.insert('Comments', { id: uid_(), parentType: 'project', parentId: p.id, authorId: me.id, body: body, createdAt: now_(), deleted: '' });
   const who = me.name || me.email;

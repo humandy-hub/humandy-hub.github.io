@@ -2,6 +2,7 @@ import { call } from '../api.js';
 import { state, userName, canManage } from '../store.js';
 import { $, esc, ago, fileSize, modal, confirmBox, toast, fileToBase64, downloadBase64 } from '../util.js';
 import { t } from '../i18n.js';
+import { rank, levelName, LEVELS } from './access.js';
 
 function icon(item) {
   if (!item.isFile) return '🔗';
@@ -24,7 +25,8 @@ export async function view(folderId) {
     history.replaceState(null, '', '#/library/' + current.id);
   }
   const items = current ? await call('library.items', { folderId: current.id }) : [];
-  const canUpload = current && (canManage() || current.memberUpload);
+  const can = (level) => !!current && rank(current.myLevel || 'none') >= rank(level);
+  const canUpload = can('contribute');
 
   view.innerHTML = `
     <div class="lib">
@@ -41,11 +43,11 @@ export async function view(folderId) {
             <div>
               <h2>${esc(current.name)}</h2>
               ${current.description ? `<p class="muted">${esc(current.description)}</p>` : ''}
-              <p class="muted small">${current.memberUpload ? t('所有成员都可以上传') : t('只有管理员和 Core 可以上传')}</p>
+              <p class="muted small">${t('你的权限：{level}', { level: levelName(current.myLevel) })}</p>
             </div>
             <div class="lib-actions">
               ${canUpload ? `<button class="btn btn-primary" id="upload">${t('⬆ 上传文件')}</button><button class="btn btn-ghost" id="add-link">${t('🔗 贴链接')}</button>` : ''}
-              ${canManage() ? `<button class="btn btn-ghost btn-sm" id="edit-folder">${t('设定')}</button>` : ''}
+              ${can('manage') ? `<button class="btn btn-ghost btn-sm" id="edit-folder">${t('设定')}</button>` : ''}
             </div>
           </div>
           <div class="card lib-items">
@@ -59,7 +61,7 @@ export async function view(folderId) {
                 </div>
                 <div class="item-actions">
                   ${i.isFile ? `<button class="btn btn-ghost btn-sm" data-dl="${i.id}">${t('下载')}</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(i.url)}" target="_blank" rel="noopener">${t('打开')}</a>`}
-                  ${i.uploadedBy === state.me.id || canManage() ? `<button class="icon-btn small danger-text" data-del="${i.id}" title="${t('删除')}">🗑</button>` : ''}
+                  ${(i.uploadedBy === state.me.id && can('contribute')) || can('edit') ? `<button class="icon-btn small danger-text" data-del="${i.id}" title="${t('删除')}">🗑</button>` : ''}
                 </div>
               </div>`).join('') : `<div class="empty small">${t('这个分类还没有资料')}</div>`}
           </div>` : `<div class="empty">${t('还没有资料分类')}</div>`}
@@ -97,8 +99,9 @@ function folderForm(f) {
       <label>${t('名称')}<input name="name" maxlength="60" required value="${esc(f?.name || '')}" placeholder="${t('例如：Meeting Minutes')}"></label>
       <label>${t('说明')}<input name="description" maxlength="300" value="${esc(f?.description || '')}"></label>
       <label>${t('排序（数字小的在上面）')}<input type="number" name="sort" value="${f?.sort ?? 10}"></label>
-      <label class="check"><input type="checkbox" name="memberUpload" ${f?.memberUpload ? 'checked' : ''}> ${t('所有成员都可以上传')}</label>
-      ${f ? `<button type="button" class="link-btn danger-text" id="del-folder">${t('删除这个分类')}</button>` : ''}`,
+      ${!f || state.me.role === 'admin' ? `<label>${t('所有人的预设权限')}<select name="defaultLevel">${LEVELS.map((l) => `<option value="${l}" ${(f?.defaultLevel || 'view') === l ? 'selected' : ''}>${levelName(l)}</option>`).join('')}</select></label>
+      <p class="hint">${t('个别成员的权限可以在「成员管理 → 权限」调整。')}</p>` : ''}
+      ${f && canManage() ? `<button type="button" class="link-btn danger-text" id="del-folder">${t('删除这个分类')}</button>` : ''}`,
     onMount(form, close) {
       $('#del-folder', form)?.addEventListener('click', async () => {
         try {
@@ -112,7 +115,7 @@ function folderForm(f) {
     async onSubmit(form) {
       const saved = await call('library.saveFolder', {
         id: f?.id, name: form.name.value, description: form.description.value,
-        sort: Number(form.sort.value || 0), memberUpload: form.memberUpload.checked,
+        sort: Number(form.sort.value || 0), defaultLevel: form.defaultLevel?.value,
       });
       toast(t('已保存'));
       if (location.hash === '#/library/' + saved.id) view_(saved.id);
