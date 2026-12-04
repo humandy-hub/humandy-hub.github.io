@@ -1,0 +1,80 @@
+/**
+ * 网页应用入口。前端用 POST（Content-Type: text/plain）送 JSON：{ action, token, ...参数 }
+ * 回传：{ ok: true, data } 或 { ok: false, error, code }
+ */
+function doGet() {
+  return json_({ ok: true, data: { app: SETTINGS.APP_NAME, status: 'running' } });
+}
+
+function doPost(e) {
+  let req = {};
+  try {
+    req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    return json_({ ok: true, data: route_(req) });
+  } catch (err) {
+    const code = err.code || 500;
+    if (code >= 500) logError_(req.action, err);
+    return json_({ ok: false, code: code, error: code >= 500 ? '系统出错了，请稍后再试（已记录）' : err.message });
+  }
+}
+
+/**
+ * 所有操作的清单。
+ * public：不用登录；roles：只有这些角色可以；write：会改资料（要排队写入，避免两人同时写乱掉）
+ */
+function routes_() {
+  const MANAGE = ['admin', 'core'];
+  return {
+    'auth.login': { public: true, write: true, fn: login_ },
+    'auth.logout': { public: true, write: true, fn: logout_ },
+    'auth.logoutAll': { write: true, fn: logoutAll_ },
+
+    'bootstrap': { fn: bootstrap_ },
+    'users.add': { roles: ['admin'], write: true, fn: usersAdd_ },
+    'users.update': { roles: ['admin'], write: true, fn: usersUpdate_ },
+    'profile.update': { write: true, fn: profileUpdate_ },
+
+    'posts.list': { fn: postsList_ },
+    'posts.get': { fn: postsGet_ },
+    'posts.create': { write: true, fn: postsCreate_ },
+    'posts.update': { write: true, fn: postsUpdate_ },
+    'posts.delete': { write: true, fn: postsDelete_ },
+    'posts.pin': { roles: MANAGE, write: true, fn: postsPin_ },
+    'comments.create': { write: true, fn: commentsCreate_ },
+    'comments.delete': { write: true, fn: commentsDelete_ },
+
+    'library.folders': { fn: libraryFolders_ },
+    'library.items': { fn: libraryItems_ },
+    'library.saveFolder': { roles: MANAGE, write: true, fn: librarySaveFolder_ },
+    'library.deleteFolder': { roles: MANAGE, write: true, fn: libraryDeleteFolder_ },
+    'library.upload': { write: true, fn: libraryUpload_ },
+    'library.addLink': { write: true, fn: libraryAddLink_ },
+    'library.download': { fn: libraryDownload_ },
+    'library.delete': { write: true, fn: libraryDelete_ },
+
+    'calendar.data': { fn: calendarData_ },
+    'events.upcoming': { fn: eventsUpcoming_ },
+    'events.save': { roles: MANAGE, write: true, fn: eventsSave_ },
+    'events.delete': { roles: MANAGE, write: true, fn: eventsDelete_ },
+    'availability.save': { write: true, fn: availabilitySave_ },
+    'availability.delete': { write: true, fn: availabilityDelete_ },
+
+    'notifications.list': { fn: notificationsList_ },
+    'notifications.read': { write: true, fn: notificationsRead_ },
+  };
+}
+
+function route_(req) {
+  const r = routes_()[req.action];
+  if (!r) throw err_('未知的操作：' + req.action, 400);
+  const me = r.public ? null : auth_(req.token);
+  if (r.roles && r.roles.indexOf(me.role) < 0) throw err_('你没有权限做这件事', 403);
+  if (!r.write) return r.fn(req, me);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) throw err_('系统忙碌中，请几秒后再试', 503);
+  try {
+    return r.fn(req, me);
+  } finally {
+    lock.releaseLock();
+  }
+}

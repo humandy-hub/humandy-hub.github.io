@@ -1,0 +1,95 @@
+/**
+ * 极简 Google Sheets 数据库。
+ * - 每个分页第一行是栏位名，其余每行一笔资料。
+ * - 写入时所有值都存成「纯文字」（前面加 '），避免 Sheets 自作主张把内容变成日期、数字或公式。
+ * - 读出来全部是字串；布尔值用 '1' / '' 表示，阵列 / 物件用 JSON。
+ * - 同一次请求内会快取读取结果；写入后自动清掉该分页的快取。
+ */
+const Db = (function () {
+  let ss = null;
+  const cache = {};
+
+  function book() {
+    if (!ss) {
+      const id = prop_('SHEET_ID');
+      if (!id) throw err_('系统还没完成设定（请先在 Apps Script 执行 setup）', 500);
+      ss = SpreadsheetApp.openById(id);
+    }
+    return ss;
+  }
+
+  function sheet(name) {
+    const sh = book().getSheetByName(name);
+    if (!sh) throw err_('找不到资料表：' + name, 500);
+    return sh;
+  }
+
+  function enc(v) {
+    if (v === undefined || v === null || v === false || v === '') return '';
+    if (v === true) return "'1";
+    if (typeof v === 'object') v = JSON.stringify(v);
+    return "'" + String(v);
+  }
+
+  function all(name) {
+    if (cache[name]) return cache[name];
+    const sh = sheet(name);
+    const cols = SCHEMA[name];
+    const last = sh.getLastRow();
+    const rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, cols.length).getValues();
+    const out = rows.map(function (r, i) {
+      const o = { _row: i + 2 };
+      cols.forEach(function (c, j) { o[c] = r[j] === '' || r[j] == null ? '' : String(r[j]); });
+      return o;
+    });
+    cache[name] = out;
+    return out;
+  }
+
+  function rowOf(name, obj) {
+    return SCHEMA[name].map(function (c) { return enc(obj[c]); });
+  }
+
+  function insert(name, obj) {
+    const sh = sheet(name);
+    sh.getRange(sh.getLastRow() + 1, 1, 1, SCHEMA[name].length).setValues([rowOf(name, obj)]);
+    delete cache[name];
+    return obj;
+  }
+
+  function insertMany(name, list) {
+    if (!list.length) return;
+    const sh = sheet(name);
+    sh.getRange(sh.getLastRow() + 1, 1, list.length, SCHEMA[name].length)
+      .setValues(list.map(function (o) { return rowOf(name, o); }));
+    delete cache[name];
+  }
+
+  /** record 必须是 all() 读出来的物件（带 _row） */
+  function update(name, record, patch) {
+    const merged = Object.assign({}, record, patch);
+    sheet(name).getRange(record._row, 1, 1, SCHEMA[name].length).setValues([rowOf(name, merged)]);
+    delete cache[name];
+    return merged;
+  }
+
+  /** 真正删除整行（只用于登录凭证、通知这类可丢弃的资料） */
+  function removeRows(name, records) {
+    const sh = sheet(name);
+    records.map(function (r) { return r._row; })
+      .sort(function (a, b) { return b - a; })
+      .forEach(function (row) { sh.deleteRow(row); });
+    delete cache[name];
+  }
+
+  function byId(name, id) {
+    if (!id) return null;
+    return all(name).find(function (r) { return r.id === String(id); }) || null;
+  }
+
+  function live(name) {
+    return all(name).filter(function (r) { return r.deleted !== '1'; });
+  }
+
+  return { book: book, sheet: sheet, all: all, live: live, byId: byId, insert: insert, insertMany: insertMany, update: update, removeRows: removeRows };
+})();

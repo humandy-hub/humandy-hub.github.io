@@ -1,0 +1,12 @@
+.clasprc.json
+node_modules/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+backend/Local.js
+backend/.clasp.json
+
+# 只放本机，不上传 GitHub
+reports/
+research_notes/
+.claude/
