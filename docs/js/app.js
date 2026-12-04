@@ -75,7 +75,7 @@ function showLanguagePicker() {
   app.innerHTML = `
     <div class="login-page">
       <div class="login-card">
-        <div class="brand-big">${esc(CONFIG.APP_NAME)}</div>
+        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b>HUB</b><i></i></span></h1>
         <p class="muted">Choose your language · 选择语言</p>
         <div class="lang-choices">
           <button class="lang-choice" data-lang="en"><b>English</b><small>Continue in English</small></button>
@@ -92,6 +92,11 @@ async function switchLang(l) {
   setLang(l);
   if (state.me && !isDemo()) { try { await call('profile.update', { lang: l }); } catch { /* 忽略 */ } }
   location.reload();
+}
+
+/** 手写 humandy 字样（来自公司 logo），日间 / 夜间各一张，CSS 按外观显示其中一张 */
+function wordmark() {
+  return '<img class="wm wm-day" src="img/wordmark.png" alt="humandy" width="387" height="200"><img class="wm wm-night" src="img/wordmark-dark.png" alt="" aria-hidden="true" width="387" height="200">';
 }
 
 function langSwitchLink() {
@@ -116,7 +121,7 @@ function showLogin() {
   app.innerHTML = `
     <div class="login-page">
       <div class="login-card">
-        <div class="brand-big">${esc(CONFIG.APP_NAME)}</div>
+        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b>HUB</b><i></i></span></h1>
         <p class="muted">${t('团队内部平台 · 只限核心成员')}</p>
         ${demo ? `<div class="demo-banner">${t('演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。')}</div>
           <div id="demo-users" class="demo-users">${loading()}</div>`
@@ -187,7 +192,7 @@ function renderShell() {
     ${isDemo() ? `<div class="demo-strip">${t('演示模式 · 资料只存在这台电脑 · ')}<a href="#" id="demo-reset">${t('重设演示资料')}</a></div>` : ''}
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#/discussion" class="brand"><span class="brand-mark">H</span><span class="brand-name">${esc(CONFIG.APP_NAME)}</span></a>
+        <a href="#/discussion" class="brand" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-hub">HUB</span></a>
         <nav class="tabs" id="tabs">
           ${NAV.map((n) => `<a href="#${n.path}" data-path="${n.path}">${icon(n.icon, 17)}<span>${n.label}</span></a>`).join('')}
         </nav>
