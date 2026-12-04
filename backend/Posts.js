@@ -88,6 +88,7 @@ function postsPin_(req, me) {
 }
 
 function commentsCreate_(req, me) {
+  if (req.parentType === 'project') return projectCommentCreate_(req, me);
   if (req.parentType !== 'post') throw err_('不支持的留言位置');
   const p = Db.byId('Posts', req.parentId);
   if (!p || p.deleted === '1') throw err_('这篇帖子不存在或已删除', 404);
@@ -116,8 +117,25 @@ function commentsDelete_(req, me) {
   if (!c || c.deleted === '1') throw err_('这则留言不存在', 404);
   if (c.authorId !== me.id && me.role !== 'admin') throw err_('只能删除自己的留言', 403);
   Db.update('Comments', c, { deleted: true });
+  if (c.parentType !== 'post') return true;
   const p = Db.byId('Posts', c.parentId);
   if (p) Db.update('Posts', p, { commentCount: Math.max(0, Number(p.commentCount || 0) - 1) });
   audit_(me, 'comments.delete', c.id);
   return true;
+}
+
+/** 项目里的留言：通知被 @ 的人（加 email），以及项目负责人和参与成员 */
+function projectCommentCreate_(req, me) {
+  const p = liveProject_(req.parentId);
+  const body = required_(text_(req.body, APP.TEXT_MAX), '留言内容');
+  const c = Db.insert('Comments', { id: uid_(), parentType: 'project', parentId: p.id, authorId: me.id, body: body, createdAt: now_(), deleted: '' });
+  const who = me.name || me.email;
+  const link = '/projects/p/' + p.id;
+  const mentioned = mentions_(body);
+  const mailed = notify_(mentioned, me, 'mention', bi_(who + ' 在项目「' + p.title + '」提到了你', who + ' mentioned you in the project "' + p.title + '"'), link);
+  emailUsers_(mailed, bi_(who + ' 提到了你', who + ' mentioned you'),
+    bi_(who + ' 在项目「' + p.title + '」提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in the project "' + p.title + '":\n\n' + body.slice(0, 1000)), link);
+  const followers = jsonList_(p.members).concat([p.ownerId]).filter(function (id) { return mentioned.indexOf(id) < 0; });
+  notify_(followers, me, 'comment', bi_(who + ' 在项目「' + p.title + '」留言', who + ' commented on the project "' + p.title + '"'), link);
+  return pubComment_(c);
 }

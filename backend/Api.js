@@ -59,6 +59,19 @@ function routes_() {
     'availability.save': { write: true, fn: availabilitySave_ },
     'availability.delete': { write: true, fn: availabilityDelete_ },
 
+    'projects.overview': { fn: projectsOverview_ },
+    'projects.get': { fn: projectsGet_ },
+    'projects.save': { write: true, fn: projectsSave_ },
+    'projects.delete': { write: true, fn: projectsDelete_ },
+    'tasks.save': { write: true, fn: tasksSave_ },
+    'tasks.delete': { write: true, fn: tasksDelete_ },
+    'sections.save': { roles: ['admin'], write: true, fn: sectionsSave_ },
+    'sections.delete': { roles: ['admin'], write: true, fn: sectionsDelete_ },
+
+    'sales.list': { fn: salesList_ },
+    'sales.save': { roles: ['admin'], write: true, fn: salesSave_ },
+    'sales.delete': { roles: ['admin'], write: true, fn: salesDelete_ },
+
     'notifications.list': { fn: notificationsList_ },
     'notifications.read': { write: true, fn: notificationsRead_ },
   };

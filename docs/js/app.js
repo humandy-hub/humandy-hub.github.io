@@ -8,16 +8,21 @@ import * as library from './views/library.js';
 import * as calendar from './views/calendar.js';
 import * as members from './views/members.js';
 import * as admin from './views/admin.js';
+import * as projects from './views/projects.js';
+import * as sales from './views/sales.js';
+import { icon } from './icons.js';
+import { toggleTheme } from './theme.js';
 
 const app = $('#app');
 document.title = CONFIG.APP_NAME;
 
 const NAV = [
-  { path: '/discussion', label: t('讨论区'), icon: '💬' },
-  { path: '/library', label: t('资料库'), icon: '📁' },
-  { path: '/projects', label: t('项目'), icon: '✅' },
-  { path: '/calendar', label: t('日历'), icon: '📅' },
-  { path: '/members', label: t('成员'), icon: '👥' },
+  { path: '/discussion', label: t('讨论区'), icon: 'chat' },
+  { path: '/library', label: t('资料库'), icon: 'folder' },
+  { path: '/projects', label: t('项目'), icon: 'check' },
+  { path: '/sales', label: t('业绩'), icon: 'chart' },
+  { path: '/calendar', label: t('日历'), icon: 'calendar' },
+  { path: '/members', label: t('成员'), icon: 'users' },
 ];
 
 const ROUTES = [
@@ -27,7 +32,13 @@ const ROUTES = [
   [/^\/calendar$/, (m, q) => calendar.view(q)],
   [/^\/members$/, () => members.view()],
   [/^\/admin$/, () => admin.view()],
-  [/^\/projects$/, () => projectsSoon()],
+  [/^\/projects$/, () => projects.dashboard()],
+  [/^\/projects\/mine$/, (m, q) => projects.mine(q)],
+  [/^\/projects\/tasks$/, (m, q) => projects.allTasks(q)],
+  [/^\/projects\/sections$/, () => projects.sections()],
+  [/^\/projects\/s\/(\w+)$/, (m, q) => projects.section(m[1], q)],
+  [/^\/projects\/p\/(\w+)$/, (m) => projects.detail(m[1])],
+  [/^\/sales$/, (m, q) => sales.view(q)],
 ];
 
 function parseHash() {
@@ -113,10 +124,11 @@ function showLogin() {
         <label class="remember"><input type="checkbox" id="remember" checked> ${t('记住我 5 天')} <span class="muted">${t('（共用电脑请不要勾）')}</span></label>
         <div id="login-error" class="login-error" hidden></div>
         <p class="muted small">${t('没办法登录？请联系管理员确认你的 Google email 已加入名单。')}</p>
-        <div class="login-lang">🌐 ${langSwitchLink()}</div>
+        <div class="login-tools"><span class="login-lang">${icon('globe', 15)} ${langSwitchLink()}</span><button class="link-btn theme-btn" id="login-theme" title="${t('切换日间 / 夜间外观')}">${icon('sun', 15, 'ic-sun')}${icon('moon', 15, 'ic-moon')} ${t('外观')}</button></div>
       </div>
     </div>`;
   app.querySelector('.lang-switch').addEventListener('click', (e) => switchLang(e.currentTarget.dataset.lang));
+  $('#login-theme').addEventListener('click', () => toggleTheme());
   const remember = () => $('#remember').checked;
   const fail = (e) => { const el = $('#login-error'); el.textContent = e.message; el.hidden = false; };
   const done = (d) => { session.set(d); start(); };
@@ -175,15 +187,16 @@ function renderShell() {
     ${isDemo() ? `<div class="demo-strip">${t('演示模式 · 资料只存在这台电脑 · ')}<a href="#" id="demo-reset">${t('重设演示资料')}</a></div>` : ''}
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#/discussion" class="brand">${esc(CONFIG.APP_NAME)}</a>
+        <a href="#/discussion" class="brand"><span class="brand-mark">H</span><span class="brand-name">${esc(CONFIG.APP_NAME)}</span></a>
+        <nav class="tabs" id="tabs">
+          ${NAV.map((n) => `<a href="#${n.path}" data-path="${n.path}">${icon(n.icon, 17)}<span>${n.label}</span></a>`).join('')}
+        </nav>
         <div class="top-actions">
-          <button class="icon-btn bell" id="bell" aria-label="${t('通知')}">🔔<span class="badge" id="badge" hidden></span></button>
+          <button class="icon-btn theme-btn" id="theme-btn" aria-label="${t('切换日间 / 夜间外观')}" title="${t('切换日间 / 夜间外观')}">${icon('sun', 19, 'ic-sun')}${icon('moon', 19, 'ic-moon')}</button>
+          <button class="icon-btn bell" id="bell" aria-label="${t('通知')}">${icon('bell', 20)}<span class="badge" id="badge" hidden></span></button>
           <button class="me-btn" id="me-btn" aria-label="${t('我的账号')}">${avatar(me, 32)}</button>
         </div>
       </div>
-      <nav class="tabs" id="tabs">
-        ${NAV.map((n) => `<a href="#${n.path}" data-path="${n.path}"><span class="tab-icon">${n.icon}</span>${n.label}</a>`).join('')}
-      </nav>
     </header>
     <main id="view" class="container"></main>
     <div id="notif-panel" class="dropdown notif-panel" hidden></div>
@@ -191,7 +204,7 @@ function renderShell() {
       <div class="me-head">${avatar(me, 40)}<div><b>${esc(me.name)}</b><br><small class="muted">${esc(me.email)}</small><br><span class="role role-${me.role}">${ROLE_LABEL[me.role]}</span></div></div>
       <a href="#/members?edit=me">${t('编辑我的资料')}</a>
       ${isAdmin() ? `<a href="#/admin">${t('成员管理（管理员）')}</a>` : ''}
-      <button id="lang-btn">🌐 ${LANG === 'en' ? '中文' : 'English'}</button>
+      <button id="lang-btn">${icon('globe', 16)} ${LANG === 'en' ? '中文' : 'English'}</button>
       <button id="logout">${t('登出')}</button>
       <button id="logout-all" class="danger-text">${t('登出所有设备')}</button>
     </div>`;
@@ -200,6 +213,7 @@ function renderShell() {
   $('#me-btn').addEventListener('click', (e) => { e.stopPropagation(); $('#notif-panel').hidden = true; $('#me-menu').hidden = !$('#me-menu').hidden; });
   $('#me-menu').addEventListener('click', (e) => { if (e.target.closest('a')) $('#me-menu').hidden = true; });
   $('#lang-btn').addEventListener('click', () => switchLang(LANG === 'en' ? 'zh' : 'en'));
+  $('#theme-btn').addEventListener('click', () => toggleTheme());
   $('#logout').addEventListener('click', () => logout(false));
   $('#logout-all').addEventListener('click', async () => {
     if (await confirmBox(t('所有手机、电脑上的登录都会被登出，包括这一台。确定吗？'), t('全部登出'))) logout(true);
@@ -238,15 +252,6 @@ async function route() {
   go('/discussion');
 }
 
-function projectsSoon() {
-  $('#view').innerHTML = `
-    <div class="empty big">
-      <div style="font-size:42px">✅</div>
-      <h2>${t('项目看板 · 第 2 版推出')}</h2>
-      <p class="muted">${t('提出 → 讨论中 → 进行中 → 已结案 / 已放弃。<br>每个项目有负责人、截止日；结案时要写一句结论。<br>会议记录里的行动事项也能一键变成项目任务。')}</p>
-      <p class="muted">${t('在那之前，请先在讨论区发帖讨论。')}</p>
-    </div>`;
-}
 
 /* ---------------- 通知 ---------------- */
 function updateBadge() {

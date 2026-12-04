@@ -25,6 +25,12 @@ const APP = {
 };
 
 const ROLES = ['admin', 'core', 'member'];
+
+/** 项目：新分类预设的阶段（管理员可以在每个分类里改名、增减） */
+const DEFAULT_STAGES = [
+  { id: 'open', name: '开启' }, { id: 'discuss', name: '讨论' }, { id: 'active', name: '进行中' }, { id: 'closed', name: '结案' },
+];
+const TASK_STATUS = ['todo', 'doing', 'done'];
 const POST_TAGS = ['qa', 'sharing', 'announcement'];
 const EVENT_TYPES = { meeting: '会议', event: '活动', class: '课程', function: 'Function' };
 const EVENT_TYPES_EN = { meeting: 'Meeting', event: 'Event', class: 'Class', function: 'Function' };
@@ -41,6 +47,10 @@ const SCHEMA = {
   Events: ['id', 'type', 'title', 'description', 'location', 'link', 'start', 'end', 'allDay', 'attendees', 'pushToCalendar', 'gcalEventId', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   Availability: ['id', 'userId', 'status', 'part', 'note', 'start', 'end', 'createdAt', 'deleted'],
   Notifications: ['id', 'userId', 'type', 'text', 'link', 'read', 'createdAt', 'textEn'],
+  ProjectSections: ['id', 'name', 'color', 'sort', 'stages', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
+  Projects: ['id', 'sectionId', 'title', 'description', 'stage', 'ownerId', 'members', 'client', 'dueDate', 'conclusion', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
+  Tasks: ['id', 'projectId', 'title', 'notes', 'assigneeId', 'dueDate', 'status', 'createdBy', 'createdAt', 'updatedAt', 'completedAt', 'deleted'],
+  SalesRecords: ['id', 'date', 'project', 'client', 'amount', 'shares', 'notes', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   AuditLog: ['at', 'userId', 'action', 'detail'],
   ErrorLog: ['at', 'action', 'message', 'stack'],
 };

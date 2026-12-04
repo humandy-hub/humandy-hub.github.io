@@ -19,7 +19,13 @@ const Db = (function () {
   }
 
   function sheet(name) {
-    const sh = book().getSheetByName(name);
+    let sh = book().getSheetByName(name);
+    if (!sh && SCHEMA[name]) {
+      // 新版本加的分页：第一次用到时自动建立
+      sh = book().insertSheet(name);
+      sh.getRange(1, 1, 1, SCHEMA[name].length).setValues([SCHEMA[name]]).setFontWeight('bold').setBackground('#eef0ff');
+      sh.setFrozenRows(1);
+    }
     if (!sh) throw err_('找不到资料表：' + name, 500);
     return sh;
   }

@@ -60,13 +60,47 @@ function seed() {
   const notifications = [
     { id: 'n1', userId: 'u2', type: 'mention', text: 'Ben 在帖子「下个月的企业内训，投影机要自己带吗？」提到了你', link: '/post/p1', read: false, createdAt: ago(5) },
   ];
-  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sessions: {} };
+  const st = (...n) => n.map(([id, name]) => ({ id, name }));
+  const sections = [
+    { id: 'sec1', name: '企业内训 2026', color: '#a87420', sort: 10, stages: st(['open', '开启'], ['discuss', '讨论'], ['active', '进行中'], ['closed', '结案']) },
+    { id: 'sec2', name: '公开课', color: '#2f5d9e', sort: 20, stages: st(['open', '开启'], ['discuss', '讨论'], ['active', '进行中'], ['closed', '结案']) },
+    { id: 'sec3', name: '课程开发', color: '#2e7d5b', sort: 30, stages: st(['idea', '构想'], ['draft', '撰写教材'], ['review', '内部试讲'], ['done', '上架']) },
+  ];
+  const projects = [
+    { id: 'pr1', sectionId: 'sec1', title: 'ABC 公司 AI 行销内训', client: 'ABC Sdn Bhd', stage: 'active', ownerId: 'u2', members: ['u3', 'u4'], dueDate: addDays(t, 4), description: '两天课程，30 位学员。', conclusion: '' },
+    { id: 'pr2', sectionId: 'sec1', title: 'XYZ 银行领导力工作坊', client: 'XYZ Bank', stage: 'discuss', ownerId: 'u3', members: ['u1'], dueDate: addDays(t, 20), description: '', conclusion: '' },
+    { id: 'pr3', sectionId: 'sec1', title: '政府部门 HRDF 课程报价', client: 'Jabatan ABC', stage: 'open', ownerId: 'u1', members: [], dueDate: addDays(t, -2), description: '', conclusion: '' },
+    { id: 'pr4', sectionId: 'sec1', title: 'DEF 集团团队建设', client: 'DEF Group', stage: 'closed', ownerId: 'u2', members: ['u5'], dueDate: addDays(t, -15), description: '', conclusion: '学员评分 4.8/5，客户想续约明年。' },
+    { id: 'pr5', sectionId: 'sec2', title: '一月公开讲座：AI 工具入门', client: '', stage: 'active', ownerId: 'u2', members: ['u4', 'u5'], dueDate: addDays(t, 8), description: '', conclusion: '' },
+    { id: 'pr6', sectionId: 'sec3', title: '新课程：财务报表看懂就好', client: '', stage: 'draft', ownerId: 'u5', members: ['u1'], dueDate: addDays(t, 30), description: '', conclusion: '' },
+  ].map((p) => ({ createdBy: p.ownerId, createdAt: ago(240), updatedAt: ago(20), deleted: false, ...p }));
+  const tk = (id, projectId, title, assigneeId, dueDate, status) => ({ id, projectId, title, assigneeId, dueDate, status, notes: '', createdBy: 'u1', createdAt: ago(100), updatedAt: ago(10), completedAt: status === 'done' ? ago(10) : '', deleted: false });
+  const tasks = [
+    tk('t1', 'pr1', '确认场地投影机接口', 'u4', addDays(t, 1), 'doing'), tk('t2', 'pr1', '印讲义 30 份', 'u4', addDays(t, 3), 'todo'),
+    tk('t3', 'pr1', '课前问卷发给学员', 'u3', addDays(t, -1), 'todo'), tk('t4', 'pr1', '寄合约给客户', 'u2', addDays(t, -6), 'done'),
+    tk('t5', 'pr2', '准备课程大纲给客户', 'u3', addDays(t, 6), 'todo'), tk('t6', 'pr3', '整理 HRDF 文件', 'u1', addDays(t, -2), 'todo'),
+    tk('t7', 'pr3', '计算报价', 'u1', addDays(t, 2), 'todo'), tk('t8', 'pr5', '开报名表', 'u4', addDays(t, 0), 'doing'),
+    tk('t9', 'pr5', 'FB 宣传帖', 'u5', '', 'todo'), tk('t10', 'pr6', '写第 1–3 单元', 'u5', addDays(t, 14), 'doing'),
+  ];
+  const y = t.slice(0, 4);
+  const sale = (id, date, project, client, amount, shares) => ({ id, date, project, client, amount, shares: shares.map(([userId, a]) => ({ userId, amount: a })), notes: '', createdAt: ago(50), deleted: false });
+  const sales = [
+    sale('s1', y + '-01-18', '一月公开讲座', '', 6800, [['u2', 3000], ['u5', 2000]]),
+    sale('s2', y + '-03-09', 'DEF 集团团队建设', 'DEF Group', 18000, [['u2', 8000], ['u5', 6000], ['u1', 2000]]),
+    sale('s3', y + '-05-22', 'GHI 公司销售培训', 'GHI Sdn Bhd', 12500, [['u3', 7000], ['u4', 2500]]),
+    sale('s4', y + '-08-14', 'XYZ 银行领导力工作坊（第一期）', 'XYZ Bank', 24000, [['u3', 10000], ['u1', 8000], ['u2', 4000]]),
+    sale('s5', y + '-11-05', 'ABC 公司 AI 行销内训（订金）', 'ABC Sdn Bhd', 9000, [['u2', 5000], ['u3', 2000], ['u4', 1000]]),
+  ];
+  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, sessions: {} };
 }
 
 function load() {
   if (db) return db;
   try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { db = null; }
   if (!db) db = seed();
+  // 旧的演示资料没有新功能的资料，补上
+  const fresh = seed();
+  for (const k of ['sections', 'projects', 'tasks', 'sales']) if (!db[k]) db[k] = fresh[k];
   return db;
 }
 function save() {
@@ -165,6 +199,15 @@ const handlers = {
     return true;
   },
   'comments.create': (r, me) => {
+    if (r.parentType === 'project') {
+      const pr = db.projects.find((x) => x.id === r.parentId && !x.deleted);
+      if (!pr) return fail('找不到这个项目', 404);
+      if (!String(r.body || '').trim()) return fail('请填写留言内容');
+      const c = { id: uid(), parentType: 'project', parentId: pr.id, authorId: me.id, body: r.body.trim(), createdAt: now() };
+      db.comments.push(c);
+      notify(mentions(c.body), me, 'mention', `${me.name} 在项目「${pr.title}」提到了你`, '/projects/p/' + pr.id);
+      return c;
+    }
     const p = db.posts.find((x) => x.id === r.parentId && !x.deleted);
     if (!p) return fail('这篇帖子不存在', 404);
     if (!String(r.body || '').trim()) return fail('请填写留言内容');
@@ -276,6 +319,95 @@ const handlers = {
     return true;
   },
 };
+
+/* ---------- 项目 ---------- */
+const liveSecs = () => db.sections.filter((x) => !x.deleted);
+const canEditP = (p, me) => canManage(me) || p.ownerId === me.id || p.createdBy === me.id || p.members.includes(me.id);
+Object.assign(handlers, {
+  'projects.overview': () => {
+    const secs = liveSecs().sort((a, b) => a.sort - b.sort);
+    const ok = new Set(secs.map((x) => x.id));
+    const projects = db.projects.filter((p) => !p.deleted && ok.has(p.sectionId)).map((p) => ({ ...p, commentCount: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted).length }));
+    const okP = new Set(projects.map((p) => p.id));
+    return { sections: secs, projects, tasks: db.tasks.filter((x) => !x.deleted && okP.has(x.projectId)) };
+  },
+  'projects.get': (r, me) => {
+    const p = db.projects.find((x) => x.id === r.id && !x.deleted);
+    if (!p) return fail('找不到这个项目', 404);
+    return {
+      project: { ...p, canEdit: canEditP(p, me) }, section: db.sections.find((x) => x.id === p.sectionId),
+      tasks: db.tasks.filter((x) => x.projectId === p.id && !x.deleted),
+      comments: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted),
+    };
+  },
+  'projects.save': (r, me) => {
+    const ex = r.id && db.projects.find((x) => x.id === r.id && !x.deleted);
+    if (r.id && !ex) return fail('找不到这个项目', 404);
+    if (ex && !canEditP(ex, me)) return fail('只有项目负责人、参与成员或管理员可以修改', 403);
+    const sec = db.sections.find((x) => x.id === (r.sectionId || ex?.sectionId) && !x.deleted);
+    if (!sec) return fail('请选择分类');
+    if (!ex && !String(r.title || '').trim()) return fail('请填写项目名称');
+    const p = ex || { id: uid(), createdBy: me.id, createdAt: now(), members: [], ownerId: me.id, stage: sec.stages[0].id, deleted: false };
+    for (const k of ['sectionId', 'stage', 'title', 'client', 'dueDate', 'ownerId', 'members', 'description', 'conclusion']) if (r[k] !== undefined) p[k] = r[k];
+    if (!sec.stages.some((x) => x.id === p.stage)) p.stage = sec.stages[0].id;
+    p.updatedAt = now();
+    if (!ex) db.projects.push(p);
+    return p;
+  },
+  'projects.delete': (r, me) => { const p = db.projects.find((x) => x.id === r.id); p.deleted = true; return true; },
+  'tasks.save': (r, me) => {
+    const ex = r.id && db.tasks.find((x) => x.id === r.id && !x.deleted);
+    if (!ex && !String(r.title || '').trim()) return fail('请填写任务名称');
+    const x = ex || { id: uid(), projectId: r.projectId, createdBy: me.id, createdAt: now(), status: 'todo', notes: '', dueDate: '', assigneeId: '', deleted: false };
+    for (const k of ['title', 'notes', 'assigneeId', 'dueDate', 'status']) if (r[k] !== undefined) x[k] = r[k];
+    x.completedAt = x.status === 'done' ? (x.completedAt || now()) : '';
+    x.updatedAt = now();
+    if (!ex) db.tasks.push(x);
+    if (x.assigneeId && (!ex || r.assigneeId !== undefined)) notify([x.assigneeId], me, 'task', `📌 ${me.name} 把任务「${x.title}」交给你`, '/projects/p/' + x.projectId);
+    return x;
+  },
+  'tasks.delete': (r) => { db.tasks.find((x) => x.id === r.id).deleted = true; return true; },
+  'sections.save': (r, me) => {
+    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
+    const ex = r.id && db.sections.find((x) => x.id === r.id);
+    const s = ex || { id: uid(), deleted: false };
+    s.name = r.name; s.color = r.color; s.sort = r.sort;
+    s.stages = r.stages.map((x) => ({ id: x.id || 's' + uid().slice(0, 5), name: x.name }));
+    if (!ex) db.sections.push(s);
+    return s;
+  },
+  'sections.delete': (r, me) => {
+    if (db.projects.some((p) => p.sectionId === r.id && !p.deleted)) return fail('分类里还有项目，请先删除或移走里面的项目');
+    db.sections.find((x) => x.id === r.id).deleted = true;
+    return true;
+  },
+  /* ---------- 业绩（和后台一样的隐私规则） ---------- */
+  'sales.list': (r, me) => {
+    const admin = me.role === 'admin';
+    const live = db.sales.filter((x) => !x.deleted);
+    const years = [...new Set(live.map((x) => x.date.slice(0, 4)))].sort().reverse();
+    const records = live.filter((x) => !r.year || x.date.startsWith(r.year)).sort((a, b) => (a.date < b.date ? 1 : -1)).flatMap((x) => {
+      const mine = x.shares.filter((s) => s.userId === me.id).reduce((a, s) => a + s.amount, 0);
+      const base = { id: x.id, date: x.date, project: x.project, client: x.client, amount: x.amount, myShare: mine, participants: x.shares.length };
+      if (admin) return [{ ...base, shares: x.shares, notes: x.notes }];
+      return x.shares.some((s) => s.userId === me.id) ? [base] : [];
+    });
+    return { admin, records, years };
+  },
+  'sales.save': (r, me) => {
+    if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
+    const amount = Number(r.amount);
+    if (!(amount >= 0)) return fail('金额不正确');
+    const total = r.shares.reduce((a, s) => a + s.amount, 0);
+    if (total - amount > 0.005) return fail('分配的金额加起来超过项目总额');
+    const ex = r.id && db.sales.find((x) => x.id === r.id);
+    const x = ex || { id: uid(), createdAt: now(), deleted: false };
+    Object.assign(x, { date: r.date, project: r.project, client: r.client, amount, shares: r.shares, notes: r.notes });
+    if (!ex) db.sales.push(x);
+    return { id: x.id };
+  },
+  'sales.delete': (r, me) => { db.sales.find((x) => x.id === r.id).deleted = true; return true; },
+});
 
 export async function mockCall(body) {
   load();
