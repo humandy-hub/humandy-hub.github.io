@@ -17,11 +17,12 @@ export async function view() {
     <p class="muted">${t('只有名单上、状态为「启用」的 Google email 才能登录。停用后，那个人在所有设备上会立刻被登出，但他发过的内容会保留。')}</p>
     <div class="card table-wrap">
       <table class="admin-table">
-        <thead><tr><th>${t('成员')}</th><th>${t('角色')}</th><th>${t('状态')}</th><th></th></tr></thead>
+        <thead><tr><th>${t('名字')}</th><th>Google email</th><th>${t('角色')}</th><th>${t('状态')}</th><th></th></tr></thead>
         <tbody>
           ${users.map((u) => `
             <tr class="${u.status !== 'active' ? 'inactive' : ''}">
-              <td><div class="who">${avatar(u, 30)}<div><b>${esc(u.name)}</b><br><small class="muted">${esc(u.email)}</small></div></div></td>
+              <td><div class="who">${avatar(u, 30)}<input class="name-input" data-name="${u.id}" value="${esc(u.name)}" maxlength="60" placeholder="${t('名字')}" title="${t('改完按 Enter 或点别处就会保存')}"></div></td>
+              <td><small class="muted">${esc(u.email)}</small></td>
               <td><select data-role="${u.id}" ${u.id === state.me.id ? 'disabled' : ''}>
                 ${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}
               </select></td>
@@ -41,6 +42,22 @@ export async function view() {
     </div>`;
 
   $('#add').addEventListener('click', addForm);
+  view.querySelectorAll('[data-name]').forEach((inp) => {
+    const save = async () => {
+      const u = users.find((x) => x.id === inp.dataset.name);
+      const name = inp.value.trim();
+      if (name === u.name) return;
+      if (!name) { inp.value = u.name; return toast(t('请填写名字'), 'error'); }
+      try {
+        await call('users.update', { id: u.id, name });
+        u.name = name;
+        if (u.id === state.me.id) state.me.name = name;
+        toast(t('已更新名字'));
+      } catch (e) { inp.value = u.name; toast(e.message, 'error'); }
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { inp.value = users.find((x) => x.id === inp.dataset.name).name; inp.blur(); } });
+    inp.addEventListener('blur', save);
+  });
   view.querySelectorAll('[data-role]').forEach((s) => s.addEventListener('change', async () => {
     try {
       await call('users.update', { id: s.dataset.role, role: s.value });
@@ -64,12 +81,13 @@ function addForm() {
     title: t('加入成员'),
     submitText: t('加入'),
     body: `
+      <label>${t('名字')}<input name="name" maxlength="60" required placeholder="${t('例如：Eileen（同事打 @ 时用这个名字）')}"></label>
       <label>Google email<input name="email" type="email" required placeholder="name@gmail.com"></label>
-      <label>${t('名字')}<input name="name" maxlength="60" placeholder="${t('同事打 @ 时用这个名字')}"></label>
       <label>${t('职位（可选）')}<input name="title" maxlength="80"></label>
       <label>${t('角色')}<select name="role">${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}" ${k === 'member' ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="hint">${t('加入后，请把平台网址传给他，用这个 Google 账号点「用 Google 登录」就可以进来。')}</p>`,
     async onSubmit(form) {
+      if (!form.name.value.trim()) throw new Error(t('请填写名字'));
       await call('users.add', { email: form.email.value, name: form.name.value, title: form.title.value, role: form.role.value });
       toast(t('已加入'));
       view_();

@@ -21,7 +21,7 @@ function usersAdd_(req, me) {
   if (Db.all('Users').some(function (u) { return u.email.toLowerCase() === email; })) throw err_('这个 email 已经在名单上');
   const role = ROLES.indexOf(req.role) >= 0 ? req.role : 'member';
   const u = Db.insert('Users', {
-    id: uid_(), email: email, name: text_(req.name, 60), role: role, status: 'active',
+    id: uid_(), email: email, name: required_(text_(req.name, 60), '名字'), role: role, status: 'active',
     title: text_(req.title, 80), expertise: '', avatar: '', createdAt: now_(), updatedAt: now_(),
   });
   audit_(me, 'users.add', email + ' as ' + role);
@@ -42,7 +42,7 @@ function usersUpdate_(req, me) {
     if (u.id === me.id && req.status !== 'active') throw err_('不能停用自己');
     patch.status = req.status;
   }
-  if (req.name !== undefined) patch.name = text_(req.name, 60);
+  if (req.name !== undefined) patch.name = required_(text_(req.name, 60), '名字');
   if (req.title !== undefined) patch.title = text_(req.title, 80);
   const out = Db.update('Users', u, patch);
   if (patch.status === 'inactive') killSessions_(u.id);

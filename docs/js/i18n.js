@@ -488,4 +488,13 @@ const EN = {
   '切换日间 / 夜间外观': 'Switch day / dark look',
   '外观': 'Appearance',
   '新增项目分类': 'New section',
+  '查看': 'View',
+  '清除筛选': 'Clear filter',
+  '所有项目': 'All projects',
+  '已结案': 'Closed',
+  '没有项目': 'No projects',
+  '改完按 Enter 或点别处就会保存': 'Press Enter or click elsewhere to save',
+  '已更新名字': 'Name updated',
+  '例如：Eileen（同事打 @ 时用这个名字）': 'e.g. Eileen (used when colleagues @mention them)',
+  '请填写名字': 'Please enter a name',
 };

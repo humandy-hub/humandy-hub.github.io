@@ -143,6 +143,7 @@ const handlers = {
     if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
     const email = String(r.email || '').trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('email 格式不对');
+    if (!String(r.name || '').trim()) return fail('请填写名字');
     if (db.users.some((u) => u.email === email)) return fail('这个 email 已经在名单上');
     const u = { id: uid(), email, name: r.name || email.split('@')[0], role: r.role || 'member', status: 'active', title: r.title || '', expertise: '', avatar: '' };
     db.users.push(u);
@@ -153,7 +154,8 @@ const handlers = {
     const u = db.users.find((x) => x.id === r.id);
     if (!u) return fail('找不到这个成员', 404);
     if (u.id === me.id && (r.role && r.role !== 'admin' || r.status === 'inactive')) return fail('不能降级或停用自己');
-    Object.assign(u, r.role ? { role: r.role } : {}, r.status ? { status: r.status } : {});
+    if (r.name !== undefined && !String(r.name).trim()) return fail('请填写名字');
+    Object.assign(u, r.role ? { role: r.role } : {}, r.status ? { status: r.status } : {}, r.name !== undefined ? { name: String(r.name).trim() } : {});
     if (r.status === 'inactive') Object.keys(db.sessions).forEach((k) => db.sessions[k].userId === u.id && delete db.sessions[k]);
     return u;
   },

@@ -35,6 +35,7 @@ const ROUTES = [
   [/^\/projects$/, () => projects.dashboard()],
   [/^\/projects\/mine$/, (m, q) => projects.mine(q)],
   [/^\/projects\/tasks$/, (m, q) => projects.allTasks(q)],
+  [/^\/projects\/all$/, (m, q) => projects.allProjects(q)],
   [/^\/projects\/sections$/, () => projects.sections()],
   [/^\/projects\/s\/(\w+)$/, (m, q) => projects.section(m[1], q)],
   [/^\/projects\/p\/(\w+)$/, (m) => projects.detail(m[1])],
@@ -75,7 +76,7 @@ function showLanguagePicker() {
   app.innerHTML = `
     <div class="login-page">
       <div class="login-card">
-        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b>HUB</b><i></i></span></h1>
+        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b></b><i></i></span></h1>
         <p class="muted">Choose your language · 选择语言</p>
         <div class="lang-choices">
           <button class="lang-choice" data-lang="en"><b>English</b><small>Continue in English</small></button>
@@ -94,9 +95,9 @@ async function switchLang(l) {
   location.reload();
 }
 
-/** 手写 humandy 字样（来自公司 logo），日间 / 夜间各一张，CSS 按外观显示其中一张 */
+/** 品牌字样：手写风格字体（Patrick Hand，接近公司 logo 的笔触），hub 用 logo 的蓝色 */
 function wordmark() {
-  return '<img class="wm wm-day" src="img/wordmark.png" alt="humandy" width="387" height="200"><img class="wm wm-night" src="img/wordmark-dark.png" alt="" aria-hidden="true" width="387" height="200">';
+  return '<span class="wm">humandy <span class="wm-hub">hub</span></span>';
 }
 
 function langSwitchLink() {
@@ -121,7 +122,7 @@ function showLogin() {
   app.innerHTML = `
     <div class="login-page">
       <div class="login-card">
-        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b>HUB</b><i></i></span></h1>
+        <h1 class="brand-big" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-rule"><i></i><b></b><i></i></span></h1>
         <p class="muted">${t('团队内部平台 · 只限核心成员')}</p>
         ${demo ? `<div class="demo-banner">${t('演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。')}</div>
           <div id="demo-users" class="demo-users">${loading()}</div>`
@@ -192,7 +193,7 @@ function renderShell() {
     ${isDemo() ? `<div class="demo-strip">${t('演示模式 · 资料只存在这台电脑 · ')}<a href="#" id="demo-reset">${t('重设演示资料')}</a></div>` : ''}
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#/discussion" class="brand" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}<span class="brand-hub">HUB</span></a>
+        <a href="#/discussion" class="brand" aria-label="${esc(CONFIG.APP_NAME)}">${wordmark()}</a>
         <nav class="tabs" id="tabs">
           ${NAV.map((n) => `<a href="#${n.path}" data-path="${n.path}">${icon(n.icon, 17)}<span>${n.label}</span></a>`).join('')}
         </nav>

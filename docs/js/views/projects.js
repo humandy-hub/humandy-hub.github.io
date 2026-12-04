@@ -45,6 +45,7 @@ function shell(active, inner) {
         <nav>
           ${link('dash', '#/projects', 'grid', t('概览'))}
           ${link('mine', '#/projects/mine', 'user', t('我的任务'), mine ? `<em>${mine}</em>` : '')}
+          ${link('all', '#/projects/all', 'folder', t('所有项目'))}
           ${link('tasks', '#/projects/tasks', 'list', t('全部任务'))}
         </nav>
         <div class="pm-label">${t('分类')}</div>
@@ -74,16 +75,16 @@ export async function dashboard() {
   const myOpen = D.tasks.filter((x) => x.assigneeId === me && x.status !== 'done');
   const late = D.tasks.filter((x) => overdue(x.dueDate, x.status === 'done'));
   const soon = D.tasks.filter((x) => x.status !== 'done' && x.dueDate && x.dueDate >= today && x.dueDate <= week);
-  const stat = (n, label, sub, cls = '') => `<div class="stat ${cls}"><div class="stat-n">${n}</div><div class="stat-l">${label}</div>${sub ? `<div class="stat-s">${sub}</div>` : ''}</div>`;
+  const stat = (n, label, sub, href, cls = '') => `<a class="stat stat-link ${cls}" href="${href}"><div class="stat-n">${n}</div><div class="stat-l">${label}</div>${sub ? `<div class="stat-s">${sub}</div>` : ''}<span class="stat-go">${t('查看')} →</span></a>`;
   const myList = myOpen.sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1).slice(0, 8);
   const upcoming = openProjects.filter((p) => p.dueDate).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1)).slice(0, 6);
   $('#view').innerHTML = shell('dash', `
     <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('概览')}</h1></div></div>
     <div class="stats">
-      ${stat(openProjects.length, t('进行中的项目'), t('共 {n} 个项目', { n: D.projects.length }))}
-      ${stat(myOpen.length, t('我的待办任务'), '')}
-      ${stat(late.length, t('逾期任务'), '', late.length ? 'warn' : '')}
-      ${stat(soon.length, t('7 天内到期'), '')}
+      ${stat(openProjects.length, t('进行中的项目'), t('共 {n} 个项目', { n: D.projects.length }), '#/projects/all')}
+      ${stat(myOpen.length, t('我的待办任务'), '', '#/projects/mine')}
+      ${stat(late.length, t('逾期任务'), '', '#/projects/tasks?due=late&view=list', late.length ? 'warn' : '')}
+      ${stat(soon.length, t('7 天内到期'), '', '#/projects/tasks?due=week&view=list')}
     </div>
     <div class="dash-grid">
       <div class="card pad">
@@ -168,23 +169,55 @@ export async function mine(query) {
   bindTaskRows($('#view'), () => mine(query));
 }
 
+/* ---------------- 所有项目（进行中 / 已结案） ---------------- */
+export async function allProjects(query) {
+  await load();
+  const tab = query.get('tab') === 'closed' ? 'closed' : 'open';
+  const open = D.projects.filter((p) => !isClosed(p));
+  const closed = D.projects.filter((p) => isClosed(p));
+  const list = (tab === 'open' ? open : closed).slice().sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1);
+  $('#view').innerHTML = shell('all', `
+    <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('所有项目')}</h1></div>
+      <div class="head-actions"><button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button></div></div>
+    <div class="seg">
+      <a class="${tab === 'open' ? 'active' : ''}" href="#/projects/all">${t('进行中')} <small>${open.length}</small></a>
+      <a class="${tab === 'closed' ? 'active' : ''}" href="#/projects/all?tab=closed">${t('已结案')} <small>${closed.length}</small></a>
+    </div>
+    <div class="card table-wrap"><table class="tbl"><thead><tr><th>${t('项目')}</th><th>${t('分类')}</th><th>${t('阶段')}</th><th>${t('负责人')}</th><th>${t('任务进度')}</th><th>${t('截止日')}</th></tr></thead><tbody>
+      ${list.map((p) => { const s = sectionOf(p.sectionId); const pr = progress(p.id); return `<tr>
+        <td><a href="#/projects/p/${p.id}"><b>${esc(p.title)}</b></a>${p.client ? `<br><small class="muted">${esc(p.client)}</small>` : ''}</td>
+        <td><span class="person"><i class="sw" style="background:${esc(s?.color || '#6b6f76')}"></i>${esc(s?.name || '')}</span></td>
+        <td><span class="pill">${esc(stageName(s, p.stage))}</span></td><td>${esc(userName(p.ownerId))}</td>
+        <td>${pr.total ? `${pr.done}/${pr.total}` : '<span class="muted">—</span>'}</td>
+        <td>${dueText(p.dueDate, isClosed(p)) || '<span class="muted">—</span>'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="empty small">${t('没有项目')}</td></tr>`}
+    </tbody></table></div>`);
+  bindShell();
+  $('#export').addEventListener('click', () => csv('projects.csv', [[t('项目'), t('客户'), t('分类'), t('阶段'), t('负责人'), t('任务进度'), t('截止日')],
+    ...list.map((p) => { const s = sectionOf(p.sectionId); const pr = progress(p.id); return [p.title, p.client, s?.name, stageName(s, p.stage), userName(p.ownerId), `${pr.done}/${pr.total}`, p.dueDate]; })]));
+}
+
 /* ---------------- 全部任务 ---------------- */
 export async function allTasks(query) {
   await load();
   const view = query.get('view') === 'list' ? 'list' : 'board';
-  const f = { who: query.get('who') || '', sec: query.get('sec') || '', q: (query.get('q') || '').toLowerCase() };
+  const f = { who: query.get('who') || '', sec: query.get('sec') || '', q: (query.get('q') || '').toLowerCase(), due: query.get('due') || '' };
+  const today = todayStr();
+  const week = addDays(today, 7);
   let list = D.tasks.filter((x) => {
     const p = projectOf(x.projectId);
+    if (f.due === 'late' && !overdue(x.dueDate, x.status === 'done')) return false;
+    if (f.due === 'week' && !(x.status !== 'done' && x.dueDate && x.dueDate >= today && x.dueDate <= week)) return false;
     if (f.who === 'none' ? x.assigneeId : f.who && x.assigneeId !== f.who) return false;
     if (f.sec && p?.sectionId !== f.sec) return false;
     if (f.q && !(x.title + ' ' + (p?.title || '')).toLowerCase().includes(f.q)) return false;
     return true;
   });
   list.sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1);
-  const qs = (patch) => '#/projects/tasks?' + new URLSearchParams({ ...{ view, who: f.who, sec: f.sec, q: query.get('q') || '' }, ...patch }).toString();
+  const qs = (patch) => '#/projects/tasks?' + new URLSearchParams({ ...{ view, who: f.who, sec: f.sec, due: f.due, q: query.get('q') || '' }, ...patch }).toString();
+  const dueLabel = { late: t('逾期任务'), week: t('7 天内到期') }[f.due];
   const S = STATUS();
   $('#view').innerHTML = shell('tasks', `
-    <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('全部任务')}</h1><p class="muted small">${t('{n} 个任务', { n: list.length })}</p></div>
+    <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('全部任务')}</h1><p class="muted small">${t('{n} 个任务', { n: list.length })}${dueLabel ? ` · <span class="filter-chip">${dueLabel} <a href="${qs({ due: '' })}" title="${t('清除筛选')}">${icon('x', 12)}</a></span>` : ''}</p></div>
       <div class="head-actions">
         <button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button>
         <div class="toggle"><a class="${view === 'board' ? 'active' : ''}" href="${qs({ view: 'board' })}">${icon('board', 15)} ${t('看板')}</a><a class="${view === 'list' ? 'active' : ''}" href="${qs({ view: 'list' })}">${icon('list', 15)} ${t('列表')}</a></div>
