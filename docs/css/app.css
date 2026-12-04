@@ -296,3 +296,4 @@ textarea { resize: vertical; }
 .lang-choice b { font-size: 18px; }
 .lang-choice small { color: #6b7280; }
 .login-lang { font-size: 14px; color: #6b7280; }
+.me-head .role { display: inline-block; margin-top: 4px; word-break: normal; }

@@ -106,7 +106,7 @@ function showLogin() {
     <div class="login-page">
       <div class="login-card">
         <div class="brand-big">${esc(CONFIG.APP_NAME)}</div>
-        <p class="muted">${t('团队内部平台 · 只限团队成员')}</p>
+        <p class="muted">${t('团队内部平台 · 只限核心成员')}</p>
         ${demo ? `<div class="demo-banner">${t('演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。')}</div>
           <div id="demo-users" class="demo-users">${loading()}</div>`
         : `<div id="gbtn" class="gbtn"></div>`}
@@ -188,7 +188,7 @@ function renderShell() {
     <main id="view" class="container"></main>
     <div id="notif-panel" class="dropdown notif-panel" hidden></div>
     <div id="me-menu" class="dropdown me-menu" hidden>
-      <div class="me-head">${avatar(me, 40)}<div><b>${esc(me.name)}</b><br><small class="muted">${esc(me.email)} · ${ROLE_LABEL[me.role]}</small></div></div>
+      <div class="me-head">${avatar(me, 40)}<div><b>${esc(me.name)}</b><br><small class="muted">${esc(me.email)}</small><br><span class="role role-${me.role}">${ROLE_LABEL[me.role]}</span></div></div>
       <a href="#/members?edit=me">${t('编辑我的资料')}</a>
       ${isAdmin() ? `<a href="#/admin">${t('成员管理（管理员）')}</a>` : ''}
       <button id="lang-btn">🌐 ${LANG === 'en' ? '中文' : 'English'}</button>

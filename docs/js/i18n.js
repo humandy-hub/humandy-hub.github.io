@@ -46,7 +46,7 @@ export function tErr(msg) {
 
 const EN = {
   /* ---- 选择语言 / 登录 ---- */
-  '团队内部平台 · 只限团队成员': 'Team platform · Members only',
+  '团队内部平台 · 只限核心成员': 'Team platform · Core Member only',
   '演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。': 'Demo mode: data stays in this browser only and never reaches Google. Pick a person to look around.',
   '记住我 5 天': 'Remember me for 5 days',
   '（共用电脑请不要勾）': '(don\'t tick on a shared computer)',
