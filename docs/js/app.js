@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { LANG, savedLang, setLang, t } from './i18n.js';
 import { call, session, isDemo } from './api.js';
 import { state, setBoot, ROLE_LABEL, isAdmin } from './store.js';
 import { $, esc, avatar, ago, toast, loading, errorView, modal, confirmBox } from './util.js';
@@ -12,11 +13,11 @@ const app = $('#app');
 document.title = CONFIG.APP_NAME;
 
 const NAV = [
-  { path: '/discussion', label: '讨论区', icon: '💬' },
-  { path: '/library', label: '资料库', icon: '📁' },
-  { path: '/projects', label: '项目', icon: '✅' },
-  { path: '/calendar', label: '日历', icon: '📅' },
-  { path: '/members', label: '成员', icon: '👥' },
+  { path: '/discussion', label: t('讨论区'), icon: '💬' },
+  { path: '/library', label: t('资料库'), icon: '📁' },
+  { path: '/projects', label: t('项目'), icon: '✅' },
+  { path: '/calendar', label: t('日历'), icon: '📅' },
+  { path: '/members', label: t('成员'), icon: '👥' },
 ];
 
 const ROUTES = [
@@ -41,6 +42,7 @@ export function go(hash) {
 
 /* ---------------- 启动 ---------------- */
 async function start() {
+  if (!savedLang()) return showLanguagePicker();
   if (!session.get()) return showLogin();
   app.innerHTML = loading();
   try {
@@ -50,16 +52,48 @@ async function start() {
     app.innerHTML = errorView(e);
     return;
   }
+  // 把介面语言记到后台，通知 / email 才会用同一种语言
+  if (!isDemo() && state.me.lang !== LANG) call('profile.update', { lang: LANG }).then((u) => (state.me.lang = u.lang)).catch(() => {});
   renderShell();
   route();
   startPolling();
+}
+
+/* ---------------- 选择语言（第一次打开时） ---------------- */
+function showLanguagePicker() {
+  app.innerHTML = `
+    <div class="login-page">
+      <div class="login-card">
+        <div class="brand-big">${esc(CONFIG.APP_NAME)}</div>
+        <p class="muted">Choose your language · 选择语言</p>
+        <div class="lang-choices">
+          <button class="lang-choice" data-lang="en"><b>English</b><small>Continue in English</small></button>
+          <button class="lang-choice" data-lang="zh"><b>中文</b><small>使用中文介面</small></button>
+        </div>
+        <p class="muted small">You can change this later · 之后可以随时切换</p>
+      </div>
+    </div>`;
+  app.querySelectorAll('.lang-choice').forEach((b) => b.addEventListener('click', () => switchLang(b.dataset.lang)));
+}
+
+/** 换语言：存起来、同步到后台，然后重新载入 */
+async function switchLang(l) {
+  setLang(l);
+  if (state.me && !isDemo()) { try { await call('profile.update', { lang: l }); } catch { /* 忽略 */ } }
+  location.reload();
+}
+
+function langSwitchLink() {
+  return LANG === 'en'
+    ? '<button class="link-btn lang-switch" data-lang="zh">中文</button>'
+    : '<button class="link-btn lang-switch" data-lang="en">English</button>';
 }
 
 window.addEventListener('hashchange', () => { if (state.me) route(); });
 window.addEventListener('auth:expired', () => {
   if (!state.me) return;
   state.me = null;
-  toast('登录已过期，请重新登录', 'error');
+  toast(t('登录已过期，请重新登录'), 'error');
   showLogin();
 });
 
@@ -72,15 +106,17 @@ function showLogin() {
     <div class="login-page">
       <div class="login-card">
         <div class="brand-big">${esc(CONFIG.APP_NAME)}</div>
-        <p class="muted">团队内部平台 · 只限团队成员</p>
-        ${demo ? `<div class="demo-banner">演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。</div>
+        <p class="muted">${t('团队内部平台 · 只限团队成员')}</p>
+        ${demo ? `<div class="demo-banner">${t('演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。')}</div>
           <div id="demo-users" class="demo-users">${loading()}</div>`
         : `<div id="gbtn" class="gbtn"></div>`}
-        <label class="remember"><input type="checkbox" id="remember" checked> 记住我 5 天 <span class="muted">（共用电脑请不要勾）</span></label>
+        <label class="remember"><input type="checkbox" id="remember" checked> ${t('记住我 5 天')} <span class="muted">${t('（共用电脑请不要勾）')}</span></label>
         <div id="login-error" class="login-error" hidden></div>
-        <p class="muted small">没办法登录？请联系管理员确认你的 Google email 已加入名单。</p>
+        <p class="muted small">${t('没办法登录？请联系管理员确认你的 Google email 已加入名单。')}</p>
+        <div class="login-lang">🌐 ${langSwitchLink()}</div>
       </div>
     </div>`;
+  app.querySelector('.lang-switch').addEventListener('click', (e) => switchLang(e.currentTarget.dataset.lang));
   const remember = () => $('#remember').checked;
   const fail = (e) => { const el = $('#login-error'); el.textContent = e.message; el.hidden = false; };
   const done = (d) => { session.set(d); start(); };
@@ -97,7 +133,7 @@ function showLogin() {
     });
     return;
   }
-  if (!CONFIG.GOOGLE_CLIENT_ID) return fail(new Error('还没设定 GOOGLE_CLIENT_ID（js/config.js）'));
+  if (!CONFIG.GOOGLE_CLIENT_ID) return fail(new Error(t('还没设定 GOOGLE_CLIENT_ID（js/config.js）')));
   loadGoogle().then(() => {
     google.accounts.id.initialize({
       client_id: CONFIG.GOOGLE_CLIENT_ID,
@@ -108,8 +144,8 @@ function showLogin() {
       },
       ux_mode: 'popup',
     });
-    google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: 'zh_CN', width: 280 });
-  }).catch(() => fail(new Error('Google 登录载入失败，请检查网络')));
+    google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', text: 'signin_with', shape: 'pill', locale: LANG === 'en' ? 'en' : 'zh_CN', width: 280 });
+  }).catch(() => fail(new Error(t('Google 登录载入失败，请检查网络'))));
 }
 
 function loadGoogle() {
@@ -136,13 +172,13 @@ async function logout(all = false) {
 function renderShell() {
   const me = state.me;
   app.innerHTML = `
-    ${isDemo() ? '<div class="demo-strip">演示模式 · 资料只存在这台电脑 · <a href="#" id="demo-reset">重设演示资料</a></div>' : ''}
+    ${isDemo() ? `<div class="demo-strip">${t('演示模式 · 资料只存在这台电脑 · ')}<a href="#" id="demo-reset">${t('重设演示资料')}</a></div>` : ''}
     <header class="topbar">
       <div class="topbar-inner">
         <a href="#/discussion" class="brand">${esc(CONFIG.APP_NAME)}</a>
         <div class="top-actions">
-          <button class="icon-btn bell" id="bell" aria-label="通知">🔔<span class="badge" id="badge" hidden></span></button>
-          <button class="me-btn" id="me-btn" aria-label="我的账号">${avatar(me, 32)}</button>
+          <button class="icon-btn bell" id="bell" aria-label="${t('通知')}">🔔<span class="badge" id="badge" hidden></span></button>
+          <button class="me-btn" id="me-btn" aria-label="${t('我的账号')}">${avatar(me, 32)}</button>
         </div>
       </div>
       <nav class="tabs" id="tabs">
@@ -153,18 +189,20 @@ function renderShell() {
     <div id="notif-panel" class="dropdown notif-panel" hidden></div>
     <div id="me-menu" class="dropdown me-menu" hidden>
       <div class="me-head">${avatar(me, 40)}<div><b>${esc(me.name)}</b><br><small class="muted">${esc(me.email)} · ${ROLE_LABEL[me.role]}</small></div></div>
-      <a href="#/members?edit=me">编辑我的资料</a>
-      ${isAdmin() ? '<a href="#/admin">成员管理（管理员）</a>' : ''}
-      <button id="logout">登出</button>
-      <button id="logout-all" class="danger-text">登出所有设备</button>
+      <a href="#/members?edit=me">${t('编辑我的资料')}</a>
+      ${isAdmin() ? `<a href="#/admin">${t('成员管理（管理员）')}</a>` : ''}
+      <button id="lang-btn">🌐 ${LANG === 'en' ? '中文' : 'English'}</button>
+      <button id="logout">${t('登出')}</button>
+      <button id="logout-all" class="danger-text">${t('登出所有设备')}</button>
     </div>`;
   updateBadge();
   $('#bell').addEventListener('click', (e) => { e.stopPropagation(); toggleNotif(); });
   $('#me-btn').addEventListener('click', (e) => { e.stopPropagation(); $('#notif-panel').hidden = true; $('#me-menu').hidden = !$('#me-menu').hidden; });
   $('#me-menu').addEventListener('click', (e) => { if (e.target.closest('a')) $('#me-menu').hidden = true; });
+  $('#lang-btn').addEventListener('click', () => switchLang(LANG === 'en' ? 'zh' : 'en'));
   $('#logout').addEventListener('click', () => logout(false));
   $('#logout-all').addEventListener('click', async () => {
-    if (await confirmBox('所有手机、电脑上的登录都会被登出，包括这一台。确定吗？', '全部登出')) logout(true);
+    if (await confirmBox(t('所有手机、电脑上的登录都会被登出，包括这一台。确定吗？'), t('全部登出'))) logout(true);
   });
   $('#demo-reset')?.addEventListener('click', async (e) => {
     e.preventDefault();
@@ -204,9 +242,9 @@ function projectsSoon() {
   $('#view').innerHTML = `
     <div class="empty big">
       <div style="font-size:42px">✅</div>
-      <h2>项目看板 · 第 2 版推出</h2>
-      <p class="muted">提出 → 讨论中 → 进行中 → 已结案 / 已放弃。<br>每个项目有负责人、截止日；结案时要写一句结论。<br>会议记录里的行动事项也能一键变成项目任务。</p>
-      <p class="muted">在那之前，请先在讨论区发帖讨论。</p>
+      <h2>${t('项目看板 · 第 2 版推出')}</h2>
+      <p class="muted">${t('提出 → 讨论中 → 进行中 → 已结案 / 已放弃。<br>每个项目有负责人、截止日；结案时要写一句结论。<br>会议记录里的行动事项也能一键变成项目任务。')}</p>
+      <p class="muted">${t('在那之前，请先在讨论区发帖讨论。')}</p>
     </div>`;
 }
 
@@ -229,12 +267,12 @@ async function toggleNotif() {
     state.unread = d.unread;
     updateBadge();
     panel.innerHTML = `
-      <div class="panel-head"><b>通知</b>${d.unread ? '<button class="link-btn" id="read-all">全部标为已读</button>' : ''}</div>
+      <div class="panel-head"><b>${t('通知')}</b>${d.unread ? `<button class="link-btn" id="read-all">${t('全部标为已读')}</button>` : ''}</div>
       <div class="panel-list">
         ${d.items.length ? d.items.map((n) => `
           <a class="notif ${n.read ? '' : 'unread'}" href="#${esc(n.link || '/discussion')}" data-id="${n.id}">
             <div>${esc(n.text)}</div><small class="muted">${ago(n.createdAt)}</small>
-          </a>`).join('') : '<div class="empty small">还没有通知</div>'}
+          </a>`).join('') : `<div class="empty small">${t('还没有通知')}</div>`}
       </div>`;
     $('#read-all', panel)?.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -262,7 +300,7 @@ function startPolling() {
     if (document.hidden || !state.me) return;
     try {
       const d = await call('notifications.list');
-      if (d.unread > state.unread) toast('你有新通知');
+      if (d.unread > state.unread) toast(t('你有新通知'));
       state.unread = d.unread;
       updateBadge();
     } catch { /* 忽略 */ }

@@ -59,7 +59,7 @@ function folderForWrite_(folderId, me) {
 
 function announceItem_(f, item, me) {
   const ids = activeUsers_().map(function (u) { return u.id; });
-  notify_(ids, me, 'library', '📁 ' + (me.name || me.email) + ' 在「' + f.name + '」新增了：' + item.title, '/library/' + f.id);
+  notify_(ids, me, 'library', bi_('📁 ' + (me.name || me.email) + ' 在「' + f.name + '」新增了：' + item.title, '📁 ' + (me.name || me.email) + ' added to "' + f.name + '": ' + item.title), '/library/' + f.id);
 }
 
 function libraryUpload_(req, me) {

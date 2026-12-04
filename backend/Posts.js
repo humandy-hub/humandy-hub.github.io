@@ -47,11 +47,13 @@ function postsCreate_(req, me) {
   const who = me.name || me.email;
   if (tag === 'announcement') {
     const all = activeUsers_().map(function (u) { return u.id; });
-    const ids = notify_(all, me, 'announcement', '📢 ' + who + ' 发了公告：' + title, link);
-    emailUsers_(ids, '公告：' + title, who + ' 发了公告：\n\n' + title + '\n\n' + body.slice(0, 1500), link);
+    const ids = notify_(all, me, 'announcement', bi_('📢 ' + who + ' 发了公告：' + title, '📢 ' + who + ' posted an announcement: ' + title), link);
+    emailUsers_(ids, bi_('公告：' + title, 'Announcement: ' + title),
+      bi_(who + ' 发了公告：\n\n' + title + '\n\n' + body.slice(0, 1500), who + ' posted an announcement:\n\n' + title + '\n\n' + body.slice(0, 1500)), link);
   } else {
-    const ids = notify_(mentions_(title + ' ' + body), me, 'mention', who + ' 在帖子「' + title + '」提到了你', link);
-    emailUsers_(ids, who + ' 提到了你', who + ' 在帖子「' + title + '」提到了你：\n\n' + body.slice(0, 1000), link);
+    const ids = notify_(mentions_(title + ' ' + body), me, 'mention', bi_(who + ' 在帖子「' + title + '」提到了你', who + ' mentioned you in "' + title + '"'), link);
+    emailUsers_(ids, bi_(who + ' 提到了你', who + ' mentioned you'),
+      bi_(who + ' 在帖子「' + title + '」提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in "' + title + '":\n\n' + body.slice(0, 1000)), link);
   }
   return pubPost_(p, true);
 }
@@ -97,14 +99,15 @@ function commentsCreate_(req, me) {
   const who = me.name || me.email;
   const link = '/post/' + p.id;
   const mentioned = mentions_(body);
-  const mailed = notify_(mentioned, me, 'mention', who + ' 在「' + p.title + '」的留言提到了你', link);
-  emailUsers_(mailed, who + ' 提到了你', who + ' 在「' + p.title + '」留言提到了你：\n\n' + body.slice(0, 1000), link);
+  const mailed = notify_(mentioned, me, 'mention', bi_(who + ' 在「' + p.title + '」的留言提到了你', who + ' mentioned you in a comment on "' + p.title + '"'), link);
+  emailUsers_(mailed, bi_(who + ' 提到了你', who + ' mentioned you'),
+    bi_(who + ' 在「' + p.title + '」留言提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in a comment on "' + p.title + '":\n\n' + body.slice(0, 1000)), link);
   // 通知帖子作者和之前留过言的人（被 @ 的人已经通知过，不重复）
   const followers = [p.authorId].concat(Db.live('Comments')
     .filter(function (x) { return x.parentType === 'post' && x.parentId === p.id; })
     .map(function (x) { return x.authorId; }))
     .filter(function (id) { return mentioned.indexOf(id) < 0; });
-  notify_(followers, me, 'comment', who + ' 回复了「' + p.title + '」', link);
+  notify_(followers, me, 'comment', bi_(who + ' 回复了「' + p.title + '」', who + ' replied to "' + p.title + '"'), link);
   return pubComment_(c);
 }
 

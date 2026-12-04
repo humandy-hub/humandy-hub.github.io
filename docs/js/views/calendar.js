@@ -1,8 +1,10 @@
 import { call } from '../api.js';
 import { state, user, userName, activeUsers, canManage, isAdmin, EVENT_TYPES, AVAIL, PART } from '../store.js';
 import { $, esc, avatar, fmt, ymd, hm, addDays, todayStr, toIso, toDate, weekdayIdx, renderBody, modal, confirmBox, toast } from '../util.js';
+import { t, tErr, LANG, LOCALE } from '../i18n.js';
 
-const WEEK = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEK = ['一', '二', '三', '四', '五', '六', '日'].map((w) => t(w));
+const SEP = t('、');
 let ui = { month: null, selected: null, tab: 'month' };
 let data = { events: [], availability: [] };
 
@@ -10,20 +12,20 @@ let data = { events: [], availability: [] };
 export function upNextCard(upcoming) {
   const next = upcoming?.[0];
   if (!next) {
-    return `<div class="card upnext empty-upnext"><div class="eyebrow">UP NEXT</div><p class="muted">接下来没有活动</p><a href="#/calendar" class="link-btn">打开日历 →</a></div>`;
+    return `<div class="card upnext empty-upnext"><div class="eyebrow">UP NEXT</div><p class="muted">${t('接下来没有活动')}</p><a href="#/calendar" class="link-btn">${t('打开日历 →')}</a></div>`;
   }
-  const t = EVENT_TYPES[next.type] || EVENT_TYPES.meeting;
+  const ty = EVENT_TYPES[next.type] || EVENT_TYPES.meeting;
   const going = next.attendees.includes(state.me.id);
   return `
-    <div class="card upnext" style="--accent:${t.color}">
-      <div class="eyebrow">UP NEXT · ${t.label}</div>
+    <div class="card upnext" style="--accent:${ty.color}">
+      <div class="eyebrow">UP NEXT · ${ty.label}</div>
       <h3>${esc(next.title)}</h3>
       <div class="muted small">📅 ${whenText(next)}</div>
       ${next.location ? `<div class="muted small">📍 ${esc(next.location)}</div>` : ''}
-      ${next.link ? `<div class="small"><a href="${esc(next.link)}" target="_blank" rel="noopener">🔗 会议链接</a></div>` : ''}
+      ${next.link ? `<div class="small"><a href="${esc(next.link)}" target="_blank" rel="noopener">${t('🔗 会议链接')}</a></div>` : ''}
       <div class="countdown" data-start="${esc(eventStartIso(next))}"></div>
-      <div class="small ${going ? 'ok-text' : 'muted'}">${going ? '✓ 你在参加名单上' : '你不在参加名单上'}</div>
-      ${upcoming.length > 1 ? `<div class="more-up">${upcoming.slice(1).map((e) => `<div class="small"><span class="dot" style="background:${(EVENT_TYPES[e.type] || t).color}"></span>${esc(fmt.short(e.start))} · ${esc(e.title)}</div>`).join('')}</div>` : ''}
+      <div class="small ${going ? 'ok-text' : 'muted'}">${going ? t('✓ 你在参加名单上') : t('你不在参加名单上')}</div>
+      ${upcoming.length > 1 ? `<div class="more-up">${upcoming.slice(1).map((e) => `<div class="small"><span class="dot" style="background:${(EVENT_TYPES[e.type] || ty).color}"></span>${esc(fmt.short(e.start))} · ${esc(e.title)}</div>`).join('')}</div>` : ''}
     </div>`;
 }
 
@@ -39,11 +41,11 @@ export function startCountdowns(root) {
     if (!els.length || !document.body.contains(root)) return clearInterval(cdTimer);
     els.forEach((el) => {
       let s = Math.max(0, Math.floor((Date.parse(el.dataset.start) - Date.now()) / 1000));
-      if (s === 0) { el.innerHTML = '<span class="live">进行中 / 已开始</span>'; return; }
+      if (s === 0) { el.innerHTML = `<span class="live">${t('进行中 / 已开始')}</span>`; return; }
       const d = Math.floor(s / 86400); s %= 86400;
       const h = Math.floor(s / 3600); s %= 3600;
       const m = Math.floor(s / 60); s %= 60;
-      el.innerHTML = [[d, '天'], [h, '时'], [m, '分'], [s, '秒']].map(([n, l]) => `<span><b>${String(n).padStart(2, '0')}</b><small>${l}</small></span>`).join('');
+      el.innerHTML = [[d, t('天')], [h, t('时')], [m, t('分')], [s, t('秒')]].map(([n, l]) => `<span><b>${String(n).padStart(2, '0')}</b><small>${l}</small></span>`).join('');
     });
   };
   tick();
@@ -51,7 +53,7 @@ export function startCountdowns(root) {
 }
 
 function whenText(e) {
-  if (e.allDay) return e.start === e.end ? fmt.date(e.start) + ' · 全天' : `${fmt.short(e.start)} – ${fmt.short(e.end)} · 全天`;
+  if (e.allDay) return e.start === e.end ? fmt.date(e.start) + t(' · 全天') : `${fmt.short(e.start)} – ${fmt.short(e.end)}${t(' · 全天')}`;
   const sameDay = ymd(e.start) === ymd(e.end);
   return sameDay ? `${fmt.date(e.start)} ${hm(e.start)}–${hm(e.end)}` : `${fmt.short(e.start)} ${hm(e.start)} – ${fmt.short(e.end)} ${hm(e.end)}`;
 }
@@ -95,22 +97,22 @@ async function render() {
   view.innerHTML = `
     <div class="cal-top">
       <div class="seg">
-        <button class="${ui.tab === 'month' ? 'active' : ''}" data-tab="month">月历</button>
-        <button class="${ui.tab === 'team' ? 'active' : ''}" data-tab="team">团队忙闲</button>
+        <button class="${ui.tab === 'month' ? 'active' : ''}" data-tab="month">${t('月历')}</button>
+        <button class="${ui.tab === 'team' ? 'active' : ''}" data-tab="team">${t('团队忙闲')}</button>
       </div>
       <div class="cal-actions">
-        <button class="btn btn-ghost" id="add-avail">＋ 填我的忙闲</button>
-        ${canManage() ? '<button class="btn btn-primary" id="add-event">＋ 建活动</button>' : ''}
+        <button class="btn btn-ghost" id="add-avail">${t('＋ 填我的忙闲')}</button>
+        ${canManage() ? `<button class="btn btn-primary" id="add-event">${t('＋ 建活动')}</button>` : ''}
       </div>
     </div>
     ${ui.tab === 'month' ? `
       <div class="layout-2 cal-layout">
         <section>
           <div class="cal-nav">
-            <button class="icon-btn" id="prev" aria-label="上个月">‹</button>
-            <h2>${y} 年 ${m} 月</h2>
-            <button class="icon-btn" id="next" aria-label="下个月">›</button>
-            <button class="btn btn-ghost btn-sm" id="today">今天</button>
+            <button class="icon-btn" id="prev" aria-label="${t('上个月')}">‹</button>
+            <h2>${t('{y} 年 {m} 月', { y, m, month: new Intl.DateTimeFormat(LOCALE, { month: 'long' }).format(new Date(y, m - 1, 1)) })}</h2>
+            <button class="icon-btn" id="next" aria-label="${t('下个月')}">›</button>
+            <button class="btn btn-ghost btn-sm" id="today">${t('今天')}</button>
           </div>
           ${legend()}
           ${monthGrid(range)}
@@ -126,9 +128,9 @@ async function render() {
 
 function legend() {
   return `<div class="legend">
-    ${Object.values(EVENT_TYPES).map((t) => `<span><i style="background:${t.color}"></i>${t.label}</span>`).join('')}
+    ${Object.values(EVENT_TYPES).map((x) => `<span><i style="background:${x.color}"></i>${x.label}</span>`).join('')}
     <span class="sep"></span>
-    ${Object.values(AVAIL).map((t) => `<span><i class="ring" style="border-color:${t.color}"></i>${t.label}</span>`).join('')}
+    ${Object.values(AVAIL).map((x) => `<span><i class="ring" style="border-color:${x.color}"></i>${x.label}</span>`).join('')}
   </div>`;
 }
 
@@ -143,8 +145,8 @@ function monthGrid(range) {
       <button class="day ${d.slice(0, 7) !== ui.month ? 'other' : ''} ${d === today ? 'today' : ''} ${d === ui.selected ? 'selected' : ''}" data-day="${d}">
         <span class="num">${Number(d.slice(8))}</span>
         ${evs.slice(0, 3).map((e) => `<span class="ev" style="--c:${(EVENT_TYPES[e.type] || EVENT_TYPES.meeting).color}">${e.allDay ? '' : hm(e.start) + ' '}${esc(e.title)}</span>`).join('')}
-        ${evs.length > 3 ? `<span class="more">还有 ${evs.length - 3} 个</span>` : ''}
-        ${av.length ? `<span class="aways">${av.slice(0, 4).map((a) => `<span class="away" style="--c:${(AVAIL[a.status] || AVAIL.busy).color}" title="${esc(userName(a.userId))}：${AVAIL[a.status]?.label}">${avatar(user(a.userId), 18)}</span>`).join('')}${av.length > 4 ? `<small>+${av.length - 4}</small>` : ''}</span>` : ''}
+        ${evs.length > 3 ? `<span class="more">${t('还有 {n} 个', { n: evs.length - 3 })}</span>` : ''}
+        ${av.length ? `<span class="aways">${av.slice(0, 4).map((a) => `<span class="away" style="--c:${(AVAIL[a.status] || AVAIL.busy).color}" title="${esc(userName(a.userId))}${t('：')}${AVAIL[a.status]?.label}">${avatar(user(a.userId), 18)}</span>`).join('')}${av.length > 4 ? `<small>+${av.length - 4}</small>` : ''}</span>` : ''}
       </button>`;
   }
   return `<div class="month"><div class="wk">${WEEK.map((w) => `<span>${w}</span>`).join('')}</div><div class="cells">${cells}</div></div>`;
@@ -156,27 +158,27 @@ function dayPanel(day) {
   return `
     <h4>${fmt.date(day)}</h4>
     ${evs.length ? evs.map((e) => {
-      const t = EVENT_TYPES[e.type] || EVENT_TYPES.meeting;
+      const ty = EVENT_TYPES[e.type] || EVENT_TYPES.meeting;
       return `
-        <div class="ev-detail" style="--c:${t.color}">
-          <div class="ev-head"><span class="tag" style="background:${t.color}1a;color:${t.color}">${t.label}</span>
-            ${canManage() ? `<span class="ev-tools"><button class="link-btn small" data-edit="${e.id}">编辑</button><button class="link-btn small danger-text" data-delev="${e.id}">取消活动</button></span>` : ''}</div>
+        <div class="ev-detail" style="--c:${ty.color}">
+          <div class="ev-head"><span class="tag" style="background:${ty.color}1a;color:${ty.color}">${ty.label}</span>
+            ${canManage() ? `<span class="ev-tools"><button class="link-btn small" data-edit="${e.id}">${t('编辑')}</button><button class="link-btn small danger-text" data-delev="${e.id}">${t('取消活动')}</button></span>` : ''}</div>
           <b>${esc(e.title)}</b>
           <div class="muted small">${whenText(e)}</div>
           ${e.location ? `<div class="small">📍 ${esc(e.location)}</div>` : ''}
           ${e.link ? `<div class="small"><a href="${esc(e.link)}" target="_blank" rel="noopener">🔗 ${esc(e.link.length > 40 ? e.link.slice(0, 40) + '…' : e.link)}</a></div>` : ''}
           ${e.description ? `<div class="small body">${renderBody(e.description, state.users)}</div>` : ''}
-          <div class="small muted">参加：${e.attendees.length === activeUsers().length ? '全部成员' : e.attendees.map(userName).join('、') || '—'}
-            ${e.pushToCalendar ? ' · 已推送到 Google 日历' : ' · 只在平台显示'}</div>
+          <div class="small muted">${t('参加：')}${e.attendees.length === activeUsers().length ? t('全部成员') : e.attendees.map(userName).join(SEP) || '—'}
+            ${e.pushToCalendar ? t(' · 已推送到 Google 日历') : t(' · 只在平台显示')}</div>
         </div>`;
-    }).join('') : '<p class="muted small">这天没有活动</p>'}
-    <h5>谁没空</h5>
+    }).join('') : `<p class="muted small">${t('这天没有活动')}</p>`}
+    <h5>${t('谁没空')}</h5>
     ${av.length ? av.map((a) => `
       <div class="away-row">${avatar(user(a.userId), 24)}
-        <span><b>${esc(userName(a.userId))}</b> <span class="pill" style="--c:${(AVAIL[a.status] || AVAIL.busy).color}">${AVAIL[a.status]?.label || a.status} · ${PART[a.part] || '全天'}</span>
+        <span><b>${esc(userName(a.userId))}</b> <span class="pill" style="--c:${(AVAIL[a.status] || AVAIL.busy).color}">${AVAIL[a.status]?.label || a.status} · ${PART[a.part] || t('全天')}</span>
         ${a.note ? `<br><small class="muted">${esc(a.note)}</small>` : ''}</span>
-        ${a.userId === state.me.id || isAdmin() ? `<button class="link-btn small danger-text" data-delav="${a.id}">删除</button>` : ''}
-      </div>`).join('') : '<p class="muted small">大家都有空 🙌</p>'}`;
+        ${a.userId === state.me.id || isAdmin() ? `<button class="link-btn small danger-text" data-delav="${a.id}">${t('删除')}</button>` : ''}
+      </div>`).join('') : `<p class="muted small">${t('大家都有空 🙌')}</p>`}`;
 }
 
 function teamGrid(range) {
@@ -184,13 +186,13 @@ function teamGrid(range) {
   const users = activeUsers().sort((a, b) => (a.id === state.me.id ? -1 : b.id === state.me.id ? 1 : 0));
   return `
     <div class="card team-wrap">
-      <p class="muted small">未来 14 天，每个人自己登记的忙闲。空白 = 有空。</p>
+      <p class="muted small">${t('未来 14 天，每个人自己登记的忙闲。空白 = 有空。')}</p>
       ${legend()}
       <div class="team-scroll">
         <table class="team">
-          <thead><tr><th></th>${days.map((d) => `<th class="${weekdayIdx(d) >= 5 ? 'wkend' : ''}"><small>${WEEK[weekdayIdx(d)]}</small><br>${Number(d.slice(5, 7))}/${Number(d.slice(8))}</th>`).join('')}</tr></thead>
+          <thead><tr><th></th>${days.map((d) => `<th class="${weekdayIdx(d) >= 5 ? 'wkend' : ''}"><small>${WEEK[weekdayIdx(d)]}</small><br>${LANG === 'en' ? `${Number(d.slice(8))}/${Number(d.slice(5, 7))}` : `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`}</th>`).join('')}</tr></thead>
           <tbody>
-            ${users.map((u) => `<tr><th class="who">${avatar(u, 26)}<span>${esc(u.name)}${u.id === state.me.id ? '（我）' : ''}</span></th>
+            ${users.map((u) => `<tr><th class="who">${avatar(u, 26)}<span>${esc(u.name)}${u.id === state.me.id ? t('（我）') : ''}</span></th>
               ${days.map((d) => {
                 const a = data.availability.find((x) => x.userId === u.id && onDay([x.start, x.end], d));
                 const evs = eventsOn(d).filter((e) => e.attendees.includes(u.id));
@@ -198,12 +200,12 @@ function teamGrid(range) {
                   const s = AVAIL[a.status] || AVAIL.busy;
                   return `<td class="${weekdayIdx(d) >= 5 ? 'wkend' : ''}"><span class="cellpill" style="--c:${s.color}" title="${esc(s.label + ' · ' + (PART[a.part] || '') + (a.note ? ' · ' + a.note : ''))}">${s.label}${a.part !== 'full' ? '<small>' + PART[a.part] + '</small>' : ''}</span></td>`;
                 }
-                return `<td class="${weekdayIdx(d) >= 5 ? 'wkend' : ''}">${evs.length ? `<span class="evdot" title="${esc(evs.map((e) => e.title).join('、'))}">●${evs.length > 1 ? evs.length : ''}</span>` : ''}</td>`;
+                return `<td class="${weekdayIdx(d) >= 5 ? 'wkend' : ''}">${evs.length ? `<span class="evdot" title="${esc(evs.map((e) => e.title).join(SEP))}">●${evs.length > 1 ? evs.length : ''}</span>` : ''}</td>`;
               }).join('')}</tr>`).join('')}
           </tbody>
         </table>
       </div>
-      <p class="muted small">● = 当天有平台上的活动</p>
+      <p class="muted small">${t('● = 当天有平台上的活动')}</p>
     </div>`;
 }
 
@@ -229,14 +231,14 @@ function bindPanel(view) {
   view.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => eventForm(data.events.find((e) => e.id === b.dataset.edit))));
   view.querySelectorAll('[data-delev]').forEach((b) => b.addEventListener('click', async () => {
     const e = data.events.find((x) => x.id === b.dataset.delev);
-    const msg = e.pushToCalendar ? `取消「${e.title}」？参加的人会收到 Google 日历的取消通知。` : `取消「${e.title}」？`;
-    if (!(await confirmBox(msg, '取消活动'))) return;
+    const msg = e.pushToCalendar ? t('取消「{title}」？参加的人会收到 Google 日历的取消通知。', { title: e.title }) : t('取消「{title}」？', { title: e.title });
+    if (!(await confirmBox(msg, t('取消活动')))) return;
     await call('events.delete', { id: e.id });
-    toast('活动已取消');
+    toast(t('活动已取消'));
     render();
   }));
   view.querySelectorAll('[data-delav]').forEach((b) => b.addEventListener('click', async () => {
-    if (!(await confirmBox('删除这笔忙闲登记？', '删除'))) return;
+    if (!(await confirmBox(t('删除这笔忙闲登记？'), t('删除')))) return;
     await call('availability.delete', { id: b.dataset.delav });
     render();
   }));
@@ -259,37 +261,37 @@ function eventForm(ev, day) {
   const allIds = users.map((u) => u.id);
   const isAll = !ev || allIds.every((id) => ev.attendees.includes(id));
   modal({
-    title: ev ? '编辑活动' : '建活动',
+    title: ev ? t('编辑活动') : t('建活动'),
     wide: true,
-    submitText: ev ? '保存' : '建立',
+    submitText: ev ? t('保存') : t('建立'),
     body: `
       <div class="row2">
-        <label>类型<select name="type">${Object.entries(EVENT_TYPES).map(([k, t]) => `<option value="${k}" ${ev?.type === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label>
-        <label>标题<input name="title" maxlength="150" required value="${esc(ev?.title || '')}" placeholder="例如：每周例会"></label>
+        <label>${t('类型')}<select name="type">${Object.entries(EVENT_TYPES).map(([k, x]) => `<option value="${k}" ${ev?.type === k ? 'selected' : ''}>${x.label}</option>`).join('')}</select></label>
+        <label>${t('标题')}<input name="title" maxlength="150" required value="${esc(ev?.title || '')}" placeholder="${t('例如：每周例会')}"></label>
       </div>
-      <label class="check"><input type="checkbox" name="allDay" ${ev?.allDay ? 'checked' : ''}> 全天</label>
+      <label class="check"><input type="checkbox" name="allDay" ${ev?.allDay ? 'checked' : ''}> ${t('全天')}</label>
       <div class="row2">
-        <label>开始日期<input type="date" name="date" value="${d0}" required></label>
-        <label class="only-allday">结束日期<input type="date" name="endDate" value="${ev?.allDay ? ev.end : d0}"></label>
-        <label class="only-timed">开始时间<input type="time" name="startTime" value="${ev && !ev.allDay ? hm(ev.start) : '10:00'}"></label>
-        <label class="only-timed">结束时间<input type="time" name="endTime" value="${ev && !ev.allDay ? hm(ev.end) : '11:00'}"></label>
+        <label>${t('开始日期')}<input type="date" name="date" value="${d0}" required></label>
+        <label class="only-allday">${t('结束日期')}<input type="date" name="endDate" value="${ev?.allDay ? ev.end : d0}"></label>
+        <label class="only-timed">${t('开始时间')}<input type="time" name="startTime" value="${ev && !ev.allDay ? hm(ev.start) : '10:00'}"></label>
+        <label class="only-timed">${t('结束时间')}<input type="time" name="endTime" value="${ev && !ev.allDay ? hm(ev.end) : '11:00'}"></label>
       </div>
       <div class="conflicts" id="conflicts"></div>
       <div class="row2">
-        <label>地点<input name="location" maxlength="300" value="${esc(ev?.location || '')}" placeholder="例如：公司会议室 / 线上"></label>
-        <label>会议链接（Zoom / Meet）<input name="link" maxlength="1000" value="${esc(ev?.link || '')}" placeholder="https://…"></label>
+        <label>${t('地点')}<input name="location" maxlength="300" value="${esc(ev?.location || '')}" placeholder="${t('例如：公司会议室 / 线上')}"></label>
+        <label>${t('会议链接（Zoom / Meet）')}<input name="link" maxlength="1000" value="${esc(ev?.link || '')}" placeholder="https://…"></label>
       </div>
-      <label>说明<textarea name="description" rows="3" placeholder="议程、要准备的东西…">${esc(ev?.description || '')}</textarea></label>
+      <label>${t('说明')}<textarea name="description" rows="3" placeholder="${t('议程、要准备的东西…')}">${esc(ev?.description || '')}</textarea></label>
       <fieldset>
-        <legend>参加的人</legend>
-        <label class="check"><input type="radio" name="who" value="all" ${isAll ? 'checked' : ''}> 全部成员（${users.length} 人）</label>
-        <label class="check"><input type="radio" name="who" value="some" ${isAll ? '' : 'checked'}> 选择成员</label>
+        <legend>${t('参加的人')}</legend>
+        <label class="check"><input type="radio" name="who" value="all" ${isAll ? 'checked' : ''}> ${t('全部成员（{n} 人）', { n: users.length })}</label>
+        <label class="check"><input type="radio" name="who" value="some" ${isAll ? '' : 'checked'}> ${t('选择成员')}</label>
         <div class="people" ${isAll ? 'hidden' : ''}>
           ${users.map((u) => `<label class="check person">${avatar(u, 22)}<input type="checkbox" name="att" value="${u.id}" ${!ev || ev.attendees.includes(u.id) ? 'checked' : ''}> ${esc(u.name)}</label>`).join('')}
         </div>
       </fieldset>
-      <label class="check push"><input type="checkbox" name="push" ${!ev || ev.pushToCalendar ? 'checked' : ''}> 推送到参加者的 Google 日历（他们会收到邀请）</label>
-      <label class="check meet" ${ev?.link ? 'hidden' : ''}><input type="checkbox" name="meet"> 自动产生 Google Meet 链接 <small class="muted">（免费版 3 人以上会议限 60 分钟）</small></label>`,
+      <label class="check push"><input type="checkbox" name="push" ${!ev || ev.pushToCalendar ? 'checked' : ''}> ${t('推送到参加者的 Google 日历（他们会收到邀请）')}</label>
+      <label class="check meet" ${ev?.link ? 'hidden' : ''}><input type="checkbox" name="meet"> ${t('自动产生 Google Meet 链接')} <small class="muted">${t('（免费版 3 人以上会议限 60 分钟）')}</small></label>`,
     onMount(form) {
       const sync = () => {
         const ad = form.allDay.checked;
@@ -310,8 +312,8 @@ function eventForm(ev, day) {
           const d = await call('calendar.data', { from, to: addDays(to, 1) });
           const away = d.availability.filter((a) => a.start <= to && a.end >= from);
           box.innerHTML = away.length
-            ? `⚠️ 这段时间有人没空：${away.map((a) => `<b>${esc(userName(a.userId))}</b>（${AVAIL[a.status]?.label || ''}${a.part !== 'full' ? '·' + PART[a.part] : ''}）`).join('、')}`
-            : '✓ 这段时间没有人登记没空';
+            ? t('⚠️ 这段时间有人没空：') + away.map((a) => `<b>${esc(userName(a.userId))}</b>${t('（')}${AVAIL[a.status]?.label || ''}${a.part !== 'full' ? '·' + PART[a.part] : ''}${t('）')}`).join(SEP)
+            : t('✓ 这段时间没有人登记没空');
           box.className = 'conflicts ' + (away.length ? 'warn' : 'ok');
         } catch { box.innerHTML = ''; }
       };
@@ -322,27 +324,27 @@ function eventForm(ev, day) {
     async onSubmit(form) {
       const allDay = form.allDay.checked;
       const date = form.date.value;
-      if (!form.title.value.trim()) throw new Error('请填写标题');
-      if (!date) throw new Error('请选择日期');
+      if (!form.title.value.trim()) throw new Error(t('请填写标题'));
+      if (!date) throw new Error(t('请选择日期'));
       let start, end;
       if (allDay) {
         start = date;
         end = form.endDate.value || date;
-        if (end < start) throw new Error('结束日期不能早于开始日期');
+        if (end < start) throw new Error(t('结束日期不能早于开始日期'));
       } else {
         start = toIso(date, form.startTime.value);
         end = toIso(date, form.endTime.value);
-        if (Date.parse(end) <= Date.parse(start)) throw new Error('结束时间要晚于开始时间');
+        if (Date.parse(end) <= Date.parse(start)) throw new Error(t('结束时间要晚于开始时间'));
       }
       const attendees = form.who.value === 'all' ? 'all' : [...form.querySelectorAll('input[name=att]:checked')].map((x) => x.value);
-      if (attendees !== 'all' && !attendees.length) throw new Error('请至少选一位参加的人');
+      if (attendees !== 'all' && !attendees.length) throw new Error(t('请至少选一位参加的人'));
       const saved = await call('events.save', {
         id: ev?.id, type: form.type.value, title: form.title.value, description: form.description.value,
         location: form.location.value, link: form.link.value, start, end, allDay, attendees,
         pushToCalendar: form.push.checked, addMeet: form.meet.checked && !form.querySelector('label.meet').hidden,
       });
-      if (saved.warning) toast(saved.warning, 'error');
-      else toast(form.push.checked ? '已建立，并已推送到参加者的 Google 日历' : '已建立');
+      if (saved.warning) toast(tErr(saved.warning), 'error');
+      else toast(form.push.checked ? t('已建立，并已推送到参加者的 Google 日历') : t('已建立'));
       ui.selected = allDay ? start : ymd(start);
       ui.month = ui.selected.slice(0, 7);
       render();
@@ -353,21 +355,21 @@ function eventForm(ev, day) {
 /* ---------- 填我的忙闲 ---------- */
 function availForm(day) {
   modal({
-    title: '填我的忙闲',
-    submitText: '登记',
+    title: t('填我的忙闲'),
+    submitText: t('登记'),
     body: `
-      <p class="hint">只会显示在平台上给同事看，不会写进任何人的 Google 日历。</p>
-      <label>状态<select name="status">${Object.entries(AVAIL).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
+      <p class="hint">${t('只会显示在平台上给同事看，不会写进任何人的 Google 日历。')}</p>
+      <label>${t('状态')}<select name="status">${Object.entries(AVAIL).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
       <div class="row2">
-        <label>从<input type="date" name="start" value="${day}" required></label>
-        <label>到<input type="date" name="end" value="${day}" required></label>
+        <label>${t('从')}<input type="date" name="start" value="${day}" required></label>
+        <label>${t('到')}<input type="date" name="end" value="${day}" required></label>
       </div>
-      <label>时段<select name="part">${Object.entries(PART).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
-      <label>备注（可选）<input name="note" maxlength="200" placeholder="例如：吉隆坡上课、下午 3 点后有空"></label>`,
+      <label>${t('时段')}<select name="part">${Object.entries(PART).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label>${t('备注（可选）')}<input name="note" maxlength="200" placeholder="${t('例如：吉隆坡上课、下午 3 点后有空')}"></label>`,
     async onSubmit(form) {
-      if (form.end.value < form.start.value) throw new Error('结束日期不能早于开始日期');
+      if (form.end.value < form.start.value) throw new Error(t('结束日期不能早于开始日期'));
       await call('availability.save', { status: form.status.value, part: form.part.value, start: form.start.value, end: form.end.value, note: form.note.value });
-      toast('已登记');
+      toast(t('已登记'));
       render();
     },
   });

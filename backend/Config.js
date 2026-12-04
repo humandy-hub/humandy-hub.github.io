@@ -27,11 +27,12 @@ const APP = {
 const ROLES = ['admin', 'core', 'member'];
 const POST_TAGS = ['qa', 'sharing', 'announcement'];
 const EVENT_TYPES = { meeting: '会议', event: '活动', class: '课程', function: 'Function' };
+const EVENT_TYPES_EN = { meeting: 'Meeting', event: 'Event', class: 'Class', function: 'Function' };
 const AVAIL_STATUS = { off: '请假', teaching: '外出上课', busy: '忙碌', wfh: '在家工作' };
 
 /** 数据库分页与栏位。新增栏位只能加在最后面。 */
 const SCHEMA = {
-  Users: ['id', 'email', 'name', 'role', 'status', 'title', 'expertise', 'avatar', 'createdAt', 'updatedAt'],
+  Users: ['id', 'email', 'name', 'role', 'status', 'title', 'expertise', 'avatar', 'createdAt', 'updatedAt', 'lang'],
   Sessions: ['tokenHash', 'userId', 'expiresAt', 'createdAt', 'device'],
   Posts: ['id', 'authorId', 'tag', 'title', 'body', 'pinned', 'createdAt', 'updatedAt', 'lastActivityAt', 'commentCount', 'deleted'],
   Comments: ['id', 'parentType', 'parentId', 'authorId', 'body', 'createdAt', 'deleted'],
@@ -39,7 +40,7 @@ const SCHEMA = {
   LibraryItems: ['id', 'folderId', 'title', 'description', 'driveFileId', 'fileName', 'mimeType', 'size', 'url', 'uploadedBy', 'createdAt', 'deleted'],
   Events: ['id', 'type', 'title', 'description', 'location', 'link', 'start', 'end', 'allDay', 'attendees', 'pushToCalendar', 'gcalEventId', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   Availability: ['id', 'userId', 'status', 'part', 'note', 'start', 'end', 'createdAt', 'deleted'],
-  Notifications: ['id', 'userId', 'type', 'text', 'link', 'read', 'createdAt'],
+  Notifications: ['id', 'userId', 'type', 'text', 'link', 'read', 'createdAt', 'textEn'],
   AuditLog: ['at', 'userId', 'action', 'detail'],
   ErrorLog: ['at', 'action', 'message', 'stack'],
 };

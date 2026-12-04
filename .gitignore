@@ -10,3 +10,7 @@ backend/.clasp.json
 reports/
 research_notes/
 .claude/
+
+# Google OAuth client file: never upload
+client_secret_*.json
+*.apps.googleusercontent.com.json

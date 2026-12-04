@@ -288,3 +288,11 @@ textarea { resize: vertical; }
   .lib-item { flex-wrap: wrap; }
   .members-head { flex-wrap: wrap; }
 }
+
+/* 选择语言 */
+.lang-choices { display: grid; gap: 10px; }
+.lang-choice { display: grid; gap: 2px; padding: 16px; border: 1.5px solid #e5e7eb; border-radius: 14px; background: #fff; cursor: pointer; font: inherit; text-align: center; transition: border-color .15s, background .15s; }
+.lang-choice:hover { border-color: var(--primary); background: #f5f5ff; }
+.lang-choice b { font-size: 18px; }
+.lang-choice small { color: #6b7280; }
+.login-lang { font-size: 14px; color: #6b7280; }

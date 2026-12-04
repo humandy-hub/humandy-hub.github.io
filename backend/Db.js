@@ -24,6 +24,18 @@ const Db = (function () {
     return sh;
   }
 
+  /** 写入前确认标题列有新栏位（后来加在最后面的栏位），每次请求每个分页只检查一次 */
+  const headerOk = {};
+  function writable(name) {
+    const sh = sheet(name);
+    if (!headerOk[name]) {
+      const cols = SCHEMA[name];
+      if (sh.getLastColumn() < cols.length) sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold').setBackground('#eef0ff');
+      headerOk[name] = true;
+    }
+    return sh;
+  }
+
   function enc(v) {
     if (v === undefined || v === null || v === false || v === '') return '';
     if (v === true) return "'1";
@@ -51,7 +63,7 @@ const Db = (function () {
   }
 
   function insert(name, obj) {
-    const sh = sheet(name);
+    const sh = writable(name);
     sh.getRange(sh.getLastRow() + 1, 1, 1, SCHEMA[name].length).setValues([rowOf(name, obj)]);
     delete cache[name];
     return obj;
@@ -59,7 +71,7 @@ const Db = (function () {
 
   function insertMany(name, list) {
     if (!list.length) return;
-    const sh = sheet(name);
+    const sh = writable(name);
     sh.getRange(sh.getLastRow() + 1, 1, list.length, SCHEMA[name].length)
       .setValues(list.map(function (o) { return rowOf(name, o); }));
     delete cache[name];
@@ -68,7 +80,7 @@ const Db = (function () {
   /** record 必须是 all() 读出来的物件（带 _row） */
   function update(name, record, patch) {
     const merged = Object.assign({}, record, patch);
-    sheet(name).getRange(record._row, 1, 1, SCHEMA[name].length).setValues([rowOf(name, merged)]);
+    writable(name).getRange(record._row, 1, 1, SCHEMA[name].length).setValues([rowOf(name, merged)]);
     delete cache[name];
     return merged;
   }

@@ -106,22 +106,23 @@ function eventsSave_(req, me) {
     }
   } catch (e) {
     logError_('gcal', e);
-    pushNote = '活动已存在平台，但推送到 Google 日历失败：' + e.message;
+    pushNote = (req.lang === 'en' ? 'The event is saved on the platform, but sending it to Google Calendar failed: ' : '活动已存在平台，但推送到 Google 日历失败：') + e.message;
   }
 
   const data = Object.assign({}, ev, { gcalEventId: gcalId, updatedAt: now_() });
   let saved;
   const who = me.name || me.email;
   const label = EVENT_TYPES[ev.type] + '「' + ev.title + '」';
+  const labelEn = EVENT_TYPES_EN[ev.type] + ' "' + ev.title + '"';
   if (existing) {
     const before = pubEvent_(existing).attendees;
     saved = Db.update('Events', existing, data);
-    notify_(ev.attendees, me, 'event', '📅 ' + who + ' 更新了' + label, '/calendar?d=' + String(ev.start).slice(0, 10));
+    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 更新了' + label, '📅 ' + who + ' updated ' + labelEn), '/calendar?d=' + String(ev.start).slice(0, 10));
     const removed = before.filter(function (id) { return ev.attendees.indexOf(id) < 0; });
-    notify_(removed, me, 'event', '📅 你已不在' + label + '的参加名单', '/calendar');
+    notify_(removed, me, 'event', bi_('📅 你已不在' + label + '的参加名单', '📅 You were removed from ' + labelEn), '/calendar');
   } else {
     saved = Db.insert('Events', Object.assign(data, { id: uid_(), createdBy: me.id, createdAt: now_(), deleted: '' }));
-    notify_(ev.attendees, me, 'event', '📅 ' + who + ' 邀请你参加' + label, '/calendar?d=' + String(ev.start).slice(0, 10));
+    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 邀请你参加' + label, '📅 ' + who + ' invited you to ' + labelEn), '/calendar?d=' + String(ev.start).slice(0, 10));
   }
   audit_(me, existing ? 'events.update' : 'events.create', label);
   const out = pubEvent_(saved);
@@ -137,7 +138,7 @@ function eventsDelete_(req, me) {
   }
   Db.update('Events', e, { deleted: true, updatedAt: now_() });
   const ev = pubEvent_(e);
-  notify_(ev.attendees, me, 'event', '📅 ' + EVENT_TYPES[ev.type] + '「' + ev.title + '」已取消', '/calendar');
+  notify_(ev.attendees, me, 'event', bi_('📅 ' + EVENT_TYPES[ev.type] + '「' + ev.title + '」已取消', '📅 ' + EVENT_TYPES_EN[ev.type] + ' "' + ev.title + '" was cancelled'), '/calendar');
   audit_(me, 'events.delete', ev.title);
   return true;
 }

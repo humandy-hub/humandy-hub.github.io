@@ -1,6 +1,7 @@
 import { call } from '../api.js';
 import { state, userName, canManage } from '../store.js';
 import { $, esc, ago, fileSize, modal, confirmBox, toast, fileToBase64, downloadBase64 } from '../util.js';
+import { t } from '../i18n.js';
 
 function icon(item) {
   if (!item.isFile) return '🔗';
@@ -28,11 +29,11 @@ export async function view(folderId) {
   view.innerHTML = `
     <div class="lib">
       <aside class="card lib-tree">
-        <div class="lib-tree-head"><b>资料库</b>${canManage() ? '<button class="link-btn small" id="new-folder">＋ 分类</button>' : ''}</div>
+        <div class="lib-tree-head"><b>${t('资料库')}</b>${canManage() ? `<button class="link-btn small" id="new-folder">${t('＋ 分类')}</button>` : ''}</div>
         ${folders.map((f) => `
           <a class="lib-folder ${current && f.id === current.id ? 'active' : ''}" href="#/library/${f.id}">
             <span>📁 ${esc(f.name)}</span><small>${f.count}</small>
-          </a>`).join('') || '<p class="muted small">还没有分类</p>'}
+          </a>`).join('') || `<p class="muted small">${t('还没有分类')}</p>`}
       </aside>
       <section class="lib-main">
         ${current ? `
@@ -40,11 +41,11 @@ export async function view(folderId) {
             <div>
               <h2>${esc(current.name)}</h2>
               ${current.description ? `<p class="muted">${esc(current.description)}</p>` : ''}
-              <p class="muted small">${current.memberUpload ? '所有成员都可以上传' : '只有管理员和 Core 可以上传'}</p>
+              <p class="muted small">${current.memberUpload ? t('所有成员都可以上传') : t('只有管理员和 Core 可以上传')}</p>
             </div>
             <div class="lib-actions">
-              ${canUpload ? '<button class="btn btn-primary" id="upload">⬆ 上传文件</button><button class="btn btn-ghost" id="add-link">🔗 贴链接</button>' : ''}
-              ${canManage() ? '<button class="btn btn-ghost btn-sm" id="edit-folder">设定</button>' : ''}
+              ${canUpload ? `<button class="btn btn-primary" id="upload">${t('⬆ 上传文件')}</button><button class="btn btn-ghost" id="add-link">${t('🔗 贴链接')}</button>` : ''}
+              ${canManage() ? `<button class="btn btn-ghost btn-sm" id="edit-folder">${t('设定')}</button>` : ''}
             </div>
           </div>
           <div class="card lib-items">
@@ -57,11 +58,11 @@ export async function view(folderId) {
                   <div class="muted small">${esc(userName(i.uploadedBy))} · ${ago(i.createdAt)}${i.isFile ? ' · ' + fileSize(i.size) : ''}</div>
                 </div>
                 <div class="item-actions">
-                  ${i.isFile ? `<button class="btn btn-ghost btn-sm" data-dl="${i.id}">下载</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(i.url)}" target="_blank" rel="noopener">打开</a>`}
-                  ${i.uploadedBy === state.me.id || canManage() ? `<button class="icon-btn small danger-text" data-del="${i.id}" title="删除">🗑</button>` : ''}
+                  ${i.isFile ? `<button class="btn btn-ghost btn-sm" data-dl="${i.id}">${t('下载')}</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(i.url)}" target="_blank" rel="noopener">${t('打开')}</a>`}
+                  ${i.uploadedBy === state.me.id || canManage() ? `<button class="icon-btn small danger-text" data-del="${i.id}" title="${t('删除')}">🗑</button>` : ''}
                 </div>
-              </div>`).join('') : '<div class="empty small">这个分类还没有资料</div>'}
-          </div>` : '<div class="empty">还没有资料分类</div>'}
+              </div>`).join('') : `<div class="empty small">${t('这个分类还没有资料')}</div>`}
+          </div>` : `<div class="empty">${t('还没有资料分类')}</div>`}
       </section>
     </div>`;
 
@@ -71,18 +72,18 @@ export async function view(folderId) {
   $('#add-link')?.addEventListener('click', () => linkForm(current));
   view.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    b.textContent = '下载中…';
+    b.textContent = t('下载中…');
     try {
       const f = await call('library.download', { id: b.dataset.dl });
       downloadBase64(f.data, f.fileName, f.mimeType);
     } catch (e) { toast(e.message, 'error'); }
     b.disabled = false;
-    b.textContent = '下载';
+    b.textContent = t('下载');
   }));
   view.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!(await confirmBox('确定删除这份资料？', '删除'))) return;
+    if (!(await confirmBox(t('确定删除这份资料？'), t('删除')))) return;
     await call('library.delete', { id: b.dataset.del });
-    toast('已删除');
+    toast(t('已删除'));
     view_(current.id);
   }));
 }
@@ -91,19 +92,19 @@ const view_ = (id) => view(id);
 
 function folderForm(f) {
   modal({
-    title: f ? '分类设定' : '新增分类',
+    title: f ? t('分类设定') : t('新增分类'),
     body: `
-      <label>名称<input name="name" maxlength="60" required value="${esc(f?.name || '')}" placeholder="例如：Meeting Minutes"></label>
-      <label>说明<input name="description" maxlength="300" value="${esc(f?.description || '')}"></label>
-      <label>排序（数字小的在上面）<input type="number" name="sort" value="${f?.sort ?? 10}"></label>
-      <label class="check"><input type="checkbox" name="memberUpload" ${f?.memberUpload ? 'checked' : ''}> 所有成员都可以上传</label>
-      ${f ? '<button type="button" class="link-btn danger-text" id="del-folder">删除这个分类</button>' : ''}`,
+      <label>${t('名称')}<input name="name" maxlength="60" required value="${esc(f?.name || '')}" placeholder="${t('例如：Meeting Minutes')}"></label>
+      <label>${t('说明')}<input name="description" maxlength="300" value="${esc(f?.description || '')}"></label>
+      <label>${t('排序（数字小的在上面）')}<input type="number" name="sort" value="${f?.sort ?? 10}"></label>
+      <label class="check"><input type="checkbox" name="memberUpload" ${f?.memberUpload ? 'checked' : ''}> ${t('所有成员都可以上传')}</label>
+      ${f ? `<button type="button" class="link-btn danger-text" id="del-folder">${t('删除这个分类')}</button>` : ''}`,
     onMount(form, close) {
       $('#del-folder', form)?.addEventListener('click', async () => {
         try {
           await call('library.deleteFolder', { id: f.id });
           close();
-          toast('已删除');
+          toast(t('已删除'));
           location.hash = '/library';
         } catch (e) { toast(e.message, 'error'); }
       });
@@ -113,7 +114,7 @@ function folderForm(f) {
         id: f?.id, name: form.name.value, description: form.description.value,
         sort: Number(form.sort.value || 0), memberUpload: form.memberUpload.checked,
       });
-      toast('已保存');
+      toast(t('已保存'));
       if (location.hash === '#/library/' + saved.id) view_(saved.id);
       else location.hash = '/library/' + saved.id;
     },
@@ -123,23 +124,23 @@ function folderForm(f) {
 function uploadForm(folder) {
   const max = state.app.maxUploadMb || 25;
   modal({
-    title: '上传到「' + folder.name + '」',
-    submitText: '上传',
+    title: t('上传到「{name}」', { name: folder.name }),
+    submitText: t('上传'),
     body: `
-      <label>文件<input type="file" name="file" required></label>
-      <p class="hint">单个文件最大 ${max} MB。上课录影这类大文件，请先放到公司 Google Drive，再用「贴链接」。</p>
-      <label>标题（不填就用文件名）<input name="title" maxlength="150" placeholder="例如：2026-12-04 周会记录"></label>
-      <label>说明（可选）<textarea name="description" rows="2" maxlength="1000"></textarea></label>`,
+      <label>${t('文件')}<input type="file" name="file" required></label>
+      <p class="hint">${t('单个文件最大 {max} MB。上课录影这类大文件，请先放到公司 Google Drive，再用「贴链接」。', { max })}</p>
+      <label>${t('标题（不填就用文件名）')}<input name="title" maxlength="150" placeholder="${t('例如：2026-12-04 周会记录')}"></label>
+      <label>${t('说明（可选）')}<textarea name="description" rows="2" maxlength="1000"></textarea></label>`,
     async onSubmit(form) {
       const file = form.file.files[0];
-      if (!file) throw new Error('请选择文件');
-      if (file.size > max * 1024 * 1024) throw new Error(`文件 ${fileSize(file.size)}，超过 ${max} MB。请放到 Drive 后用「贴链接」。`);
+      if (!file) throw new Error(t('请选择文件'));
+      if (file.size > max * 1024 * 1024) throw new Error(t('文件 {size}，超过 {max} MB。请放到 Drive 后用「贴链接」。', { size: fileSize(file.size), max }));
       const data = await fileToBase64(file);
       await call('library.upload', {
         folderId: folder.id, title: form.title.value, description: form.description.value,
         fileName: file.name, mimeType: file.type, data,
       });
-      toast('上传完成');
+      toast(t('上传完成'));
       view_(folder.id);
     },
   });
@@ -147,15 +148,15 @@ function uploadForm(folder) {
 
 function linkForm(folder) {
   modal({
-    title: '贴链接到「' + folder.name + '」',
+    title: t('贴链接到「{name}」', { name: folder.name }),
     body: `
-      <label>标题<input name="title" maxlength="150" required></label>
-      <label>链接<input name="url" type="url" required placeholder="https://drive.google.com/…"></label>
-      <p class="hint">Google Drive 的文件请先在 Drive 里「分享」给团队成员的 Google 账号，不要设成「知道链接的人都能看」。</p>
-      <label>说明（可选）<textarea name="description" rows="2" maxlength="1000"></textarea></label>`,
+      <label>${t('标题')}<input name="title" maxlength="150" required></label>
+      <label>${t('链接')}<input name="url" type="url" required placeholder="https://drive.google.com/…"></label>
+      <p class="hint">${t('Google Drive 的文件请先在 Drive 里「分享」给团队成员的 Google 账号，不要设成「知道链接的人都能看」。')}</p>
+      <label>${t('说明（可选）')}<textarea name="description" rows="2" maxlength="1000"></textarea></label>`,
     async onSubmit(form) {
       await call('library.addLink', { folderId: folder.id, title: form.title.value, url: form.url.value, description: form.description.value });
-      toast('已新增');
+      toast(t('已新增'));
       view_(folder.id);
     },
   });

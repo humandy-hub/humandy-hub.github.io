@@ -1,3 +1,5 @@
+import { t, LOCALE } from './i18n.js';
+
 export const TZ = 'Asia/Kuala_Lumpur';
 
 export const $ = (sel, el = document) => el.querySelector(sel);
@@ -8,7 +10,7 @@ export function esc(s) {
 }
 
 /* ---------- 日期（一律以马来西亚时间显示） ---------- */
-const dtf = (opts) => new Intl.DateTimeFormat('zh-CN', { timeZone: TZ, ...opts });
+const dtf = (opts) => new Intl.DateTimeFormat(LOCALE, { timeZone: TZ, ...opts });
 export const fmt = {
   date: (iso) => dtf({ year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }).format(toDate(iso)),
   short: (iso) => dtf({ month: 'short', day: 'numeric' }).format(toDate(iso)),
@@ -54,10 +56,10 @@ export function weekdayIdx(dateStr) {
 export function ago(iso) {
   if (!iso) return '';
   const s = (Date.now() - toDate(iso).getTime()) / 1000;
-  if (s < 60) return '刚刚';
-  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
-  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
-  if (s < 86400 * 7) return Math.floor(s / 86400) + ' 天前';
+  if (s < 60) return t('刚刚');
+  if (s < 3600) return t('{n} 分钟前', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n} 小时前', { n: Math.floor(s / 3600) });
+  if (s < 86400 * 7) return t('{n} 天前', { n: Math.floor(s / 86400) });
   return fmt.short(iso);
 }
 
@@ -75,7 +77,7 @@ export function renderBody(text, users = []) {
 
 const PALETTE = ['#5b5bd6', '#0e9f6e', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#4d7c0f'];
 export function avatar(user, size = 36) {
-  const name = user?.name || '系统';
+  const name = user?.name || t('系统');
   if (user?.avatar) {
     return `<img class="avatar" src="${esc(user.avatar)}" alt="" referrerpolicy="no-referrer" style="width:${size}px;height:${size}px">`;
   }
@@ -105,15 +107,15 @@ export function toast(msg, type = 'ok') {
 /**
  * 打开对话框。onSubmit(form) 回传 Promise；成功就关闭，失败显示错误。
  */
-export function modal({ title, body, submitText = '保存', onSubmit, onMount, onClose, wide = false, footer = true }) {
+export function modal({ title, body, submitText = t('保存'), onSubmit, onMount, onClose, wide = false, footer = true }) {
   const wrap = document.createElement('div');
   wrap.className = 'modal-backdrop';
   wrap.innerHTML = `
     <form class="modal ${wide ? 'modal-wide' : ''}" novalidate>
-      <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="关闭">✕</button></div>
+      <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="${t('关闭')}">✕</button></div>
       <div class="modal-body">${body}</div>
       <div class="modal-error" hidden></div>
-      ${footer ? `<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close>取消</button><button type="submit" class="btn btn-primary">${esc(submitText)}</button></div>` : ''}
+      ${footer ? `<div class="modal-foot"><button type="button" class="btn btn-ghost" data-close>${t('取消')}</button><button type="submit" class="btn btn-primary">${esc(submitText)}</button></div>` : ''}
     </form>`;
   document.body.appendChild(wrap);
   document.body.classList.add('no-scroll');
@@ -130,13 +132,13 @@ export function modal({ title, body, submitText = '保存', onSubmit, onMount, o
     const errBox = form.querySelector('.modal-error');
     btn.disabled = true;
     const old = btn.textContent;
-    btn.textContent = '处理中…';
+    btn.textContent = t('处理中…');
     errBox.hidden = true;
     try {
       const keepOpen = await onSubmit(form);
       if (keepOpen !== true) close();
     } catch (err) {
-      errBox.textContent = err.message || '出错了';
+      errBox.textContent = err.message || t('出错了');
       errBox.hidden = false;
     } finally {
       btn.disabled = false;
@@ -148,11 +150,11 @@ export function modal({ title, body, submitText = '保存', onSubmit, onMount, o
   return close;
 }
 
-export function confirmBox(message, okText = '确定') {
+export function confirmBox(message, okText = t('确定')) {
   return new Promise((resolve) => {
     let ok = false;
     modal({
-      title: '请确认', body: `<p>${esc(message)}</p>`, submitText: okText,
+      title: t('请确认'), body: `<p>${esc(message)}</p>`, submitText: okText,
       onSubmit: async () => { ok = true; },
       onClose: () => resolve(ok),
     });
@@ -164,7 +166,7 @@ export function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).split(',')[1] || '');
-    r.onerror = () => reject(new Error('读取文件失败'));
+    r.onerror = () => reject(new Error(t('读取文件失败')));
     r.readAsDataURL(file);
   });
 }
@@ -232,9 +234,9 @@ export function attachMentions(textarea, getUsers) {
 }
 
 export function loading() {
-  return '<div class="loading"><span class="spinner"></span>载入中…</div>';
+  return '<div class="loading"><span class="spinner"></span>' + t('载入中…') + '</div>';
 }
 
 export function errorView(err) {
-  return `<div class="empty">😕 ${esc(err?.message || '载入失败')}<br><button class="btn btn-ghost" onclick="location.reload()">重新整理</button></div>`;
+  return `<div class="empty">😕 ${esc(err?.message || t('载入失败'))}<br><button class="btn btn-ghost" onclick="location.reload()">${t('重新整理')}</button></div>`;
 }

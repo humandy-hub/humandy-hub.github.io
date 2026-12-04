@@ -124,6 +124,7 @@ const handlers = {
     return u;
   },
   'profile.update': (r, me) => {
+    if (r.name === undefined) return Object.assign(db.users.find((u) => u.id === me.id), r.lang ? { lang: r.lang } : {});
     if (!String(r.name || '').trim()) return fail('请填写名字');
     Object.assign(db.users.find((u) => u.id === me.id), { name: r.name.trim(), title: r.title, expertise: r.expertise });
     return db.users.find((u) => u.id === me.id);

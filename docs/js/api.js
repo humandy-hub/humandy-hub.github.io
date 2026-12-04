@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { LANG, t, tErr } from './i18n.js';
 
 const KEY = 'ht_session';
 
@@ -36,7 +37,7 @@ export function isDemo() {
 let mockCall = null;
 
 export async function call(action, params = {}) {
-  const body = { action, token: session.get()?.token, ...params };
+  const body = { action, token: session.get()?.token, lang: LANG, ...params };
   let res;
   try {
     if (isDemo()) {
@@ -52,10 +53,10 @@ export async function call(action, params = {}) {
       res = await r.json();
     }
   } catch (e) {
-    throw new Error('连不上服务器，请检查网络后再试');
+    throw new Error(t('连不上服务器，请检查网络后再试'));
   }
   if (!res.ok) {
-    const e = new Error(res.error || '出错了');
+    const e = new Error(tErr(res.error) || t('出错了'));
     e.code = res.code;
     if (res.code === 401 && action !== 'auth.login') {
       session.clear();

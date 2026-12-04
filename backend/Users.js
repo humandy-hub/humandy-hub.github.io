@@ -1,7 +1,7 @@
 function pubUser_(u) {
   return {
     id: u.id, email: u.email, name: u.name || u.email.split('@')[0], role: u.role, status: u.status,
-    title: u.title, expertise: u.expertise, avatar: u.avatar,
+    title: u.title, expertise: u.expertise, avatar: u.avatar, lang: u.lang || '',
   };
 }
 
@@ -55,5 +55,6 @@ function profileUpdate_(req, me) {
   if (req.name !== undefined) patch.name = required_(text_(req.name, 60), '名字');
   if (req.title !== undefined) patch.title = text_(req.title, 80);
   if (req.expertise !== undefined) patch.expertise = text_(req.expertise, 300);
+  if (req.lang === 'zh' || req.lang === 'en') patch.lang = req.lang;
   return pubUser_(Db.update('Users', me, patch));
 }
