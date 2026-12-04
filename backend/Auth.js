@@ -26,6 +26,11 @@ function newToken_() {
 function login_(req) {
   const g = verifyGoogleIdToken_(req.idToken);
   let user = Db.all('Users').find(function (u) { return u.email.toLowerCase() === g.email; });
+  // 管理员名单（指令码属性 / Local.js，只有平台拥有者能改）上的人，第一次登录时自动建立管理员账号
+  if (!user && adminEmails_().indexOf(g.email) >= 0) {
+    user = Db.insert('Users', { id: uid_(), email: g.email, name: g.name || '', role: 'admin', status: 'active', title: '', expertise: '', avatar: '', createdAt: now_(), updatedAt: now_() });
+    audit_(user, 'user.autoAdmin', g.email);
+  }
   if (!user) throw err_('这个 Google 账号（' + g.email + '）不在团队名单上，请联系管理员加入。', 403);
   if (user.status !== 'active') throw err_('你的账号已停用，请联系管理员。', 403);
 
