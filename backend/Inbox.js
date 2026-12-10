@@ -152,6 +152,14 @@ function search_(req, me) {
     if (s) add('item', s, { id: i.id, title: i.title, snippet: snippet_(i.description, words), link: '/library/' + f.id + '?item=' + i.id, sub: f.name, by: i.uploadedBy, at: i.createdAt });
   });
 
+  // 项目里的文件：跟项目一样的权限
+  Db.live('ProjectFiles').forEach(function (f) {
+    const p = projects[f.projectId];
+    if (!p) return;
+    const s = hit(f.name, '');
+    if (s) add('item', s, { id: f.id, title: f.name, snippet: '', link: '/projects/p/' + p.id + '?tab=files&f=' + (f.kind === 'folder' ? f.id : f.parentId), sub: p.title, by: f.uploadedBy, at: f.createdAt });
+  });
+
   Db.live('Events').forEach(function (e) {
     const s = hit(e.title, e.location + '\n' + e.description);
     if (s) add('event', s, { id: e.id, title: e.title, snippet: snippet_(e.description, words), link: '/calendar?d=' + ymd_(e.start) + '&all=1', sub: e.type, by: e.createdBy, at: e.start });

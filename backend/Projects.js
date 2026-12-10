@@ -101,7 +101,9 @@ function projectsOverview_(req, me) {
   const tasks = Db.live('Tasks').filter(function (t) { return okProject[t.projectId]; }).map(pubTask_);
   const comments = {};
   Db.live('Comments').forEach(function (c) { if (c.parentType === 'project') comments[c.parentId] = (comments[c.parentId] || 0) + 1; });
-  projects.forEach(function (p) { p.commentCount = comments[p.id] || 0; });
+  const files = {};
+  Db.live('ProjectFiles').forEach(function (f) { if (f.kind !== 'folder') files[f.projectId] = (files[f.projectId] || 0) + 1; });
+  projects.forEach(function (p) { p.commentCount = comments[p.id] || 0; p.fileCount = files[p.id] || 0; });
   return { sections: sections, projects: projects, tasks: tasks };
 }
 
@@ -110,6 +112,7 @@ function projectsGet_(req, me) {
   if (!canSeeProject_(p, me)) throw err_('你没有权限看这个项目', 403);
   const out = pubProject_(p);
   out.canEdit = canEditProject_(p, me);
+  out.canUpload = canUploadTo_(p, me);
   out.canDelete = atLeast_(me, 'section', sectionRowOf_(p), 'edit') || p.ownerId === me.id || p.createdBy === me.id;
   return {
     project: out,
@@ -117,6 +120,7 @@ function projectsGet_(req, me) {
     tasks: Db.live('Tasks').filter(function (t) { return t.projectId === p.id; }).map(pubTask_),
     comments: Db.live('Comments').filter(function (c) { return c.parentType === 'project' && c.parentId === p.id; })
       .sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; }).map(pubComment_),
+    files: projectFiles_(p.id).map(function (f) { return pubFile_(f, p, me); }),
   };
 }
 

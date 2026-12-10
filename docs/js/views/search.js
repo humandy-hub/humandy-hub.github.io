@@ -4,7 +4,7 @@ import { $, esc, ago, fmt, loading } from '../util.js';
 import { icon } from '../icons.js';
 import { t, LANG } from '../i18n.js';
 
-const KINDS = [['post', t('讨论区'), 'chat'], ['project', t('项目'), 'board'], ['task', LANG === 'en' ? 'Tasks' : t('任务'), 'check'], ['item', t('资料库'), 'folder'], ['event', t('日历'), 'calendar']];
+const KINDS = [['post', t('讨论区'), 'chat'], ['project', t('项目'), 'board'], ['task', LANG === 'en' ? 'Tasks' : t('任务'), 'check'], ['item', t('资料和文件'), 'folder'], ['event', t('日历'), 'calendar']];
 
 /** 中文一个字就可以找；英文至少两个字母 */
 const longEnough = (q) => q.length >= 2 || /[^\x00-\x7f]/.test(q);

@@ -1,10 +1,12 @@
 import { call } from '../api.js';
 import { state, user, userName, activeUsers, isAdmin } from '../store.js';
-import { $, esc, avatar, fmt, todayStr, addDays, renderBody, modal, confirmBox, toast, attachMentions, ago } from '../util.js';
-import { t } from '../i18n.js';
+import { $, esc, avatar, fmt, ymd, todayStr, addDays, weekdayIdx, renderBody, modal, confirmBox, toast, attachMentions, ago } from '../util.js';
+import { t, LOCALE } from '../i18n.js';
 import { icon } from '../icons.js';
 import { rank } from './access.js';
 import { saveBtn, bindSaveBtns } from '../bookmarks.js';
+import { donut, hbars, columns, bindTips } from '../charts.js';
+import { renderFiles, recentFiles, fillThumbs } from './project-files.js';
 
 /* 项目管理：概览 / 我的任务 / 全部任务 / 各分类看板 / 项目详情 / 管理分类 */
 
@@ -12,7 +14,10 @@ const STATUS = () => ({ todo: t('待办'), doing: t('进行中'), done: t('完�
 const COLORS = ['#a87420', '#2f5d9e', '#2e7d5b', '#8a3b5c', '#5b4a9e', '#b4532a', '#3f6f78', '#6b6f76'];
 let D = null; // projects.overview 的结果
 
+let P = null; // 正在看的项目 { id, at, d, thumbs }：切换分页不用重新下载
+
 async function load() {
+  P = null;
   D = await call('projects.overview');
   return D;
 }
@@ -71,19 +76,88 @@ function bindShell(sectionId) {
   });
 }
 
-/* ---------------- 概览 ---------------- */
+/* ---------------- 概览（仪表板） ---------------- */
+/** 项目健康度：自动算的，不用人填 */
+function health(p) {
+  if (isClosed(p)) return { key: 'done', label: t('已结案'), ic: 'check', why: '' };
+  const today = todayStr();
+  const ts = tasksOf(p.id);
+  const open = ts.filter((x) => x.status !== 'done');
+  const late = open.filter((x) => overdue(x.dueDate)).length;
+  if (p.dueDate && p.dueDate < today) return { key: 'late', label: t('逾期'), ic: 'alert', why: t('过了截止日 {d}', { d: fmt.short(p.dueDate) }) };
+  if (late) return { key: 'risk', label: t('要注意'), ic: 'flag', why: t('{n} 个任务逾期', { n: late }) };
+  if (p.dueDate && p.dueDate <= addDays(today, 3) && open.length) return { key: 'risk', label: t('要注意'), ic: 'flag', why: t('快到截止日，还有 {n} 个任务', { n: open.length }) };
+  return { key: 'ok', label: t('正常'), ic: 'check', why: '' };
+}
+const HEALTH_RANK = { late: 0, risk: 1, ok: 2, done: 3 };
+const healthPill = (h) => `<span class="hp hp-${h.key}" title="${esc(h.why)}">${icon(h.ic, 13)} ${h.label}</span>`;
+
+/** 项目清单（健康度、进度、负责人），整列可以点 */
+function portfolio(list) {
+  return `<table class="tbl portfolio"><thead><tr><th>${t('项目')}</th><th>${t('状况')}</th><th>${t('进度')}</th><th>${t('阶段')}</th><th>${t('负责人')}</th><th>${t('截止日')}</th></tr></thead><tbody>
+    ${list.map((p) => { const sec = sectionOf(p.sectionId); const pr = progress(p.id); const h = health(p); return `<tr class="row-link" data-href="#/projects/p/${p.id}">
+      <td><a href="#/projects/p/${p.id}"><i class="sw" style="background:${esc(sec?.color || '#6b6f76')}"></i> <b>${esc(p.title)}</b></a><div class="small muted">${esc([p.client, sec?.name].filter(Boolean).join(' · '))}${p.fileCount ? ` · ${icon('clip', 12)} ${p.fileCount}` : ''}${p.commentCount ? ` · ${icon('comment', 12)} ${p.commentCount}` : ''}</div></td>
+      <td>${healthPill(h)}${h.why ? `<div class="small muted">${esc(h.why)}</div>` : ''}</td>
+      <td>${pr.total ? `<span class="pg"><span class="kc-progress"><span style="width:${pr.pct}%"></span></span><small>${pr.done}/${pr.total}</small></span>` : '<span class="muted">—</span>'}</td>
+      <td><span class="pill">${esc(stageName(sec, p.stage))}</span></td>
+      <td class="nowrap"><span class="person">${avatar(user(p.ownerId), 22)} ${esc(userName(p.ownerId))}</span></td>
+      <td>${dueText(p.dueDate, isClosed(p)) || '<span class="muted">—</span>'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="empty small">${t('没有项目')}</td></tr>`}
+  </tbody></table>`;
+}
+function bindRowLinks(root) {
+  root.querySelectorAll('tr[data-href]').forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('a,button')) location.hash = tr.dataset.href; }));
+}
+
+/** 任务状态圆环 */
+function statusDonut(tasks, href) {
+  const S = STATUS();
+  const n = (st) => tasks.filter((x) => x.status === st).length;
+  const done = n('done');
+  return donut([
+    { label: S.done, n: done, cls: 'c-done', href: href('done') },
+    { label: S.doing, n: n('doing'), cls: 'c-doing', href: href('doing') },
+    { label: S.todo, n: n('todo'), cls: 'c-todo', href: href('todo') },
+  ], tasks.length ? Math.round((done / tasks.length) * 100) + '%' : '—', t('已完成'));
+}
+
+/** 每个人手上还没完成的任务（没逾期 / 逾期） */
+function workload(tasks, href) {
+  const open = tasks.filter((x) => x.status !== 'done');
+  const ids = [...new Set(open.map((x) => x.assigneeId || 'none'))];
+  const rows = ids.map((id) => {
+    const mine = open.filter((x) => (x.assigneeId || 'none') === id);
+    const late = mine.filter((x) => overdue(x.dueDate)).length;
+    const u = user(id);
+    const name = id === 'none' ? t('未指派') : userName(id);
+    return { n: mine.length, label: name, href: href(id), head: `${u ? avatar(u, 22) : `<span class="avatar-empty">${icon('user', 12)}</span>`}<span>${esc(name)}</span>`, parts: [{ n: mine.length - late, cls: 'c-doing', label: t('还没到期') }, { n: late, cls: 'c-late', label: t('逾期') }] };
+  }).sort((x, y) => y.n - x.n).slice(0, 10);
+  if (!rows.length) return `<p class="muted small">${t('没有未完成的任务')}</p>`;
+  return `${hbars(rows)}<div class="legend chart-legend"><span><i class="c-doing"></i>${t('还没到期')}</span><span><i class="c-late"></i>${t('逾期')}</span></div>`;
+}
+
+const doneDay = (x) => (x.status === 'done' && x.completedAt ? ymd(x.completedAt) : '');
+
 export async function dashboard() {
   await load();
   const me = state.me.id;
   const today = todayStr();
   const week = addDays(today, 7);
   const openProjects = D.projects.filter((p) => !isClosed(p));
+  const live = new Set(openProjects.map((p) => p.id));
+  const tasks = D.tasks.filter((x) => live.has(x.projectId)); // 已结案的项目不算进图表
   const myOpen = D.tasks.filter((x) => x.assigneeId === me && x.status !== 'done');
   const late = D.tasks.filter((x) => overdue(x.dueDate, x.status === 'done'));
   const soon = D.tasks.filter((x) => x.status !== 'done' && x.dueDate && x.dueDate >= today && x.dueDate <= week);
   const stat = (n, label, sub, href, cls = '') => `<a class="stat stat-link ${cls}" href="${href}"><div class="stat-n">${n}</div><div class="stat-l">${label}</div>${sub ? `<div class="stat-s">${sub}</div>` : ''}<span class="stat-go">${t('查看')} →</span></a>`;
-  const myList = myOpen.sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1).slice(0, 8);
-  const upcoming = openProjects.filter((p) => p.dueDate).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1)).slice(0, 6);
+  const myList = myOpen.sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1).slice(0, 6);
+  const ranked = openProjects.slice().sort((a, b) => HEALTH_RANK[health(a).key] - HEALTH_RANK[health(b).key] || ((a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1));
+  // 最近 8 个星期完成的任务（星期一开始）
+  const monday = addDays(today, -weekdayIdx(today));
+  const weeks = Array.from({ length: 8 }, (_, i) => {
+    const from = addDays(monday, (i - 7) * 7);
+    const to = addDays(from, 6);
+    return { label: i === 7 ? t('本周') : `${Number(from.slice(8))}/${Number(from.slice(5, 7))}`, tip: `${fmt.short(from)} – ${fmt.short(to)}`, n: D.tasks.filter((x) => { const d = doneDay(x); return d >= from && d <= to; }).length, href: `#/projects/tasks?view=list&dw=${from}` };
+  });
   $('#view').innerHTML = shell('dash', `
     <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('概览')}</h1></div></div>
     <div class="stats">
@@ -92,15 +166,26 @@ export async function dashboard() {
       ${stat(late.length, t('逾期任务'), '', '#/projects/tasks?due=late&view=list', late.length ? 'warn' : '')}
       ${stat(soon.length, t('7 天内到期'), '', '#/projects/tasks?due=week&view=list')}
     </div>
+    <div class="card table-wrap">
+      <div class="card-head pad-head"><h3>${t('项目状况')}</h3><a href="#/projects/all" class="link-btn small">${t('全部')} →</a></div>
+      ${portfolio(ranked.slice(0, 8))}
+    </div>
     <div class="dash-grid">
+      <div class="card pad">
+        <div class="card-head"><h3>${t('任务状态')}</h3><small class="muted">${t('进行中的项目')}</small></div>
+        ${tasks.length ? statusDonut(tasks, (st) => `#/projects/tasks?view=list&st=${st}&op=1`) : `<p class="muted small">${t('还没有任务')}</p>`}
+      </div>
+      <div class="card pad">
+        <div class="card-head"><h3>${t('成员工作量')}</h3><small class="muted">${t('未完成的任务')}</small></div>
+        ${workload(tasks, (id) => `#/projects/tasks?view=list&st=open&op=1&who=${id}`)}
+      </div>
+      <div class="card pad">
+        <div class="card-head"><h3>${t('每周完成的任务')}</h3><small class="muted">${t('最近 8 个星期')}</small></div>
+        ${columns(weeks)}
+      </div>
       <div class="card pad">
         <div class="card-head"><h3>${t('我的待办')}</h3><a href="#/projects/mine" class="link-btn small">${t('全部')} →</a></div>
         ${myList.length ? `<div class="task-rows">${myList.map((x) => taskRow(x, true)).join('')}</div>` : `<p class="muted small">${t('没有待办任务，做得好！')}</p>`}
-      </div>
-      <div class="card pad">
-        <div class="card-head"><h3>${t('即将到期的项目')}</h3></div>
-        ${upcoming.length ? upcoming.map((p) => `
-          <a class="mini-row" href="#/projects/p/${p.id}"><span class="grow"><b>${esc(p.title)}</b><br><small class="muted">${esc(sectionOf(p.sectionId)?.name || '')} · ${esc(stageName(sectionOf(p.sectionId), p.stage))}</small></span>${dueText(p.dueDate)}</a>`).join('') : `<p class="muted small">${t('没有设定截止日的项目')}</p>`}
       </div>
     </div>
     <h3 class="section-title">${t('各分类状态')}</h3>
@@ -116,6 +201,8 @@ export async function dashboard() {
     </div>`);
   bindShell();
   bindTaskRows($('#view'), dashboard);
+  bindRowLinks($('#view'));
+  bindTips($('#view'));
 }
 
 /* ---------------- 任务列（我的任务、概览、项目详情共用） ---------------- */
@@ -189,41 +276,42 @@ export async function allProjects(query) {
       <a class="${tab === 'open' ? 'active' : ''}" href="#/projects/all">${t('进行中')} <small>${open.length}</small></a>
       <a class="${tab === 'closed' ? 'active' : ''}" href="#/projects/all?tab=closed">${t('已结案')} <small>${closed.length}</small></a>
     </div>
-    <div class="card table-wrap"><table class="tbl"><thead><tr><th>${t('项目')}</th><th>${t('分类')}</th><th>${t('阶段')}</th><th>${t('负责人')}</th><th>${t('任务进度')}</th><th>${t('截止日')}</th></tr></thead><tbody>
-      ${list.map((p) => { const s = sectionOf(p.sectionId); const pr = progress(p.id); return `<tr>
-        <td><a href="#/projects/p/${p.id}"><b>${esc(p.title)}</b></a>${p.client ? `<br><small class="muted">${esc(p.client)}</small>` : ''}</td>
-        <td><span class="person"><i class="sw" style="background:${esc(s?.color || '#6b6f76')}"></i>${esc(s?.name || '')}</span></td>
-        <td><span class="pill">${esc(stageName(s, p.stage))}</span></td><td>${esc(userName(p.ownerId))}</td>
-        <td>${pr.total ? `${pr.done}/${pr.total}` : '<span class="muted">—</span>'}</td>
-        <td>${dueText(p.dueDate, isClosed(p)) || '<span class="muted">—</span>'}</td></tr>`; }).join('') || `<tr><td colspan="6" class="empty small">${t('没有项目')}</td></tr>`}
-    </tbody></table></div>`);
+    <div class="card table-wrap">${portfolio(list)}</div>`);
   bindShell();
-  $('#export').addEventListener('click', () => csv('projects.csv', [[t('项目'), t('客户'), t('分类'), t('阶段'), t('负责人'), t('任务进度'), t('截止日')],
-    ...list.map((p) => { const s = sectionOf(p.sectionId); const pr = progress(p.id); return [p.title, p.client, s?.name, stageName(s, p.stage), userName(p.ownerId), `${pr.done}/${pr.total}`, p.dueDate]; })]));
+  bindRowLinks($('#view'));
+  $('#export').addEventListener('click', () => csv('projects.csv', [[t('项目'), t('客户'), t('分类'), t('状况'), t('阶段'), t('负责人'), t('任务进度'), t('截止日')],
+    ...list.map((p) => { const s = sectionOf(p.sectionId); const pr = progress(p.id); return [p.title, p.client, s?.name, health(p).label, stageName(s, p.stage), userName(p.ownerId), `${pr.done}/${pr.total}`, p.dueDate]; })]));
 }
 
 /* ---------------- 全部任务 ---------------- */
 export async function allTasks(query) {
   await load();
   const view = query.get('view') === 'list' ? 'list' : 'board';
-  const f = { who: query.get('who') || '', sec: query.get('sec') || '', q: (query.get('q') || '').toLowerCase(), due: query.get('due') || '' };
+  const f = { who: query.get('who') || '', sec: query.get('sec') || '', q: (query.get('q') || '').toLowerCase(), due: query.get('due') || '', st: query.get('st') || '', dw: query.get('dw') || '', op: query.get('op') || '' };
   const today = todayStr();
   const week = addDays(today, 7);
   let list = D.tasks.filter((x) => {
     const p = projectOf(x.projectId);
     if (f.due === 'late' && !overdue(x.dueDate, x.status === 'done')) return false;
     if (f.due === 'week' && !(x.status !== 'done' && x.dueDate && x.dueDate >= today && x.dueDate <= week)) return false;
+    if (f.st === 'open' ? x.status === 'done' : f.st && x.status !== f.st) return false;
+    if (f.op && p && isClosed(p)) return false; // 只看进行中的项目
+    if (f.dw) { const day = doneDay(x); if (!day || day < f.dw || day > addDays(f.dw, 6)) return false; }
     if (f.who === 'none' ? x.assigneeId : f.who && x.assigneeId !== f.who) return false;
     if (f.sec && p?.sectionId !== f.sec) return false;
     if (f.q && !(x.title + ' ' + (p?.title || '')).toLowerCase().includes(f.q)) return false;
     return true;
   });
   list.sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1);
-  const qs = (patch) => '#/projects/tasks?' + new URLSearchParams({ ...{ view, who: f.who, sec: f.sec, due: f.due, q: query.get('q') || '' }, ...patch }).toString();
-  const dueLabel = { late: t('逾期任务'), week: t('7 天内到期') }[f.due];
+  const qs = (patch) => '#/projects/tasks?' + new URLSearchParams({ ...{ view, who: f.who, sec: f.sec, due: f.due, st: f.st, dw: f.dw, op: f.op, q: query.get('q') || '' }, ...patch }).toString();
   const S = STATUS();
+  const chips = [
+    f.due && [{ late: t('逾期任务'), week: t('7 天内到期') }[f.due], { due: '' }],
+    f.dw && [t('{d} 那周完成', { d: fmt.short(f.dw) }), { dw: '' }],
+    f.op && [t('进行中的项目'), { op: '' }],
+  ].filter((x) => x && x[0]);
   $('#view').innerHTML = shell('tasks', `
-    <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('全部任务')}</h1><p class="muted small">${t('{n} 个任务', { n: list.length })}${dueLabel ? ` · <span class="filter-chip">${dueLabel} <a href="${qs({ due: '' })}" title="${t('清除筛选')}">${icon('x', 12)}</a></span>` : ''}</p></div>
+    <div class="page-head"><div><div class="eyebrow">${t('项目')}</div><h1>${t('全部任务')}</h1><p class="muted small">${t('{n} 个任务', { n: list.length })}${chips.map(([l, patch]) => ` <span class="filter-chip">${esc(l)} <a href="${qs(patch)}" title="${t('清除筛选')}" aria-label="${t('清除筛选')}">${icon('x', 12)}</a></span>`).join('')}</p></div>
       <div class="head-actions">
         <button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button>
         <div class="toggle"><a class="${view === 'board' ? 'active' : ''}" href="${qs({ view: 'board' })}">${icon('board', 15)} ${t('看板')}</a><a class="${view === 'list' ? 'active' : ''}" href="${qs({ view: 'list' })}">${icon('list', 15)} ${t('列表')}</a></div>
@@ -231,6 +319,7 @@ export async function allTasks(query) {
     <div class="filters">
       <label class="search">${icon('search', 15)}<input id="q" placeholder="${t('搜寻任务或项目')}" value="${esc(query.get('q') || '')}"></label>
       <select id="who"><option value="">${t('所有负责人')}</option><option value="none" ${f.who === 'none' ? 'selected' : ''}>${t('未指派')}</option>${activeUsers().map((u) => `<option value="${u.id}" ${f.who === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+      <select id="st"><option value="">${t('所有状态')}</option><option value="open" ${f.st === 'open' ? 'selected' : ''}>${t('未完成')}</option>${Object.entries(S).map(([k, l]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <select id="sec"><option value="">${t('所有分类')}</option>${D.sections.map((s) => `<option value="${s.id}" ${f.sec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
     </div>
     ${view === 'board' ? `
@@ -257,6 +346,7 @@ export async function allTasks(query) {
   $('#q').addEventListener('change', (e) => (location.hash = qs({ q: e.target.value })));
   $('#who').addEventListener('change', (e) => (location.hash = qs({ who: e.target.value })));
   $('#sec').addEventListener('change', (e) => (location.hash = qs({ sec: e.target.value })));
+  $('#st').addEventListener('change', (e) => (location.hash = qs({ st: e.target.value })));
   $('#export').addEventListener('click', () => csv('tasks.csv', [[t('任务'), t('项目'), t('分类'), t('负责人'), t('状态'), t('截止日')],
     ...list.map((x) => { const p = projectOf(x.projectId); return [x.title, p?.title, sectionOf(p?.sectionId)?.name, x.assigneeId ? userName(x.assigneeId) : '', S[x.status], x.dueDate]; })]));
   bindTaskRows(v, () => allTasks(query));
@@ -288,6 +378,7 @@ export async function section(id, query) {
         <div class="kc-foot">
           ${pr.total ? `<span class="kc-meta">${icon('check', 13)} ${pr.done}/${pr.total}</span>` : ''}
           ${p.commentCount ? `<span class="kc-meta">${icon('comment', 13)} ${p.commentCount}</span>` : ''}
+          ${p.fileCount ? `<span class="kc-meta">${icon('clip', 13)} ${p.fileCount}</span>` : ''}
           ${dueText(p.dueDate, isClosed(p))}
           <span class="grow"></span>${avatar(user(p.ownerId), 22)}
         </div>
@@ -348,42 +439,103 @@ function dragDrop(root, onDrop) {
   });
 }
 
-/* ---------------- 项目详情 ---------------- */
-export async function detail(id) {
-  const [d] = await Promise.all([call('projects.get', { id }), load()]);
+/* ---------------- 项目主页：概览 / 任务 / 看板 / 日历 / 文件 ---------------- */
+const TABS = () => [['home', t('概览'), 'grid'], ['tasks', t('任务清单'), 'list'], ['board', t('看板'), 'board'], ['calendar', t('日历'), 'calendar'], ['files', t('照片和文件'), 'clip']];
+const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] || '');
+
+async function loadProject(id, force) {
+  if (!force && D && P?.id === id && Date.now() - P.at < 120e3) return;
+  const keep = P?.id === id ? P.thumbs : null;
+  const [d, o] = await Promise.all([call('projects.get', { id }), call('projects.overview')]);
+  D = o;
+  D.tasks = D.tasks.filter((x) => x.projectId !== id).concat(d.tasks);
+  P = { id, at: Date.now(), d, thumbs: keep };
+}
+
+/** 照片缩图另外拿（比较大，画面先出来） */
+async function loadThumbs(id, root) {
+  const photos = P.d.files.filter((f) => f.kind === 'file' && /^image\//.test(f.mimeType || ''));
+  if (!photos.length || (P.thumbs && photos.every((f) => f.id in P.thumbs))) return;
+  try {
+    const r = await call('files.list', { projectId: id });
+    if (P?.id !== id) return;
+    P.thumbs = {};
+    photos.forEach((f) => { P.thumbs[f.id] = ''; });
+    Object.assign(P.thumbs, r.thumbs);
+    fillThumbs(root, P.d.files, P.thumbs);
+  } catch { /* 没有缩图也能用 */ }
+}
+
+export async function detail(id, query = hashQuery(), force = false) {
+  await loadProject(id, force);
+  const { d } = P;
   const p = d.project;
   const s = d.section;
-  D.tasks = D.tasks.filter((x) => x.projectId !== id).concat(d.tasks);
-  const last = s.stages[s.stages.length - 1];
-  const pr = progress(id);
-  const people = [p.ownerId, ...p.members.filter((m) => m !== p.ownerId)];
-  const openTasks = d.tasks.filter((x) => x.status !== 'done').sort((a, b) => (a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1);
-  const doneTasks = d.tasks.filter((x) => x.status === 'done');
+  const tab = TABS().some(([k]) => k === query.get('tab')) ? query.get('tab') : 'home';
+  const link = (k, extra = '') => `#/projects/p/${id}${k === 'home' ? '' : '?tab=' + k + extra}`;
+  const fileCount = d.files.filter((f) => f.kind !== 'folder').length;
+  const openCount = d.tasks.filter((x) => x.status !== 'done').length;
+  const counts = { tasks: openCount, files: fileCount };
+  const idx = s.stages.findIndex((x) => x.id === p.stage);
   $('#view').innerHTML = shell('s:' + s.id, `
     <a class="back" href="#/projects/s/${s.id}">${icon('arrowLeft', 15)} ${esc(s.name)}</a>
-    <div class="page-head"><div>${p.client ? `<div class="eyebrow">${esc(p.client)}</div>` : ''}<h1>${esc(p.title)}</h1></div>
+    <div class="page-head"><div>${p.client ? `<div class="eyebrow">${esc(p.client)}</div>` : ''}<h1>${esc(p.title)}</h1><div class="p-sub">${healthPill(health(p))}${dueText(p.dueDate, isClosed(p))}<span class="person small">${avatar(user(p.ownerId), 20)} ${esc(userName(p.ownerId))}</span></div></div>
       <div class="head-actions">${saveBtn('project', p.id)}${p.canEdit ? `<button class="btn btn-ghost btn-sm" id="p-edit">${icon('edit', 15)} ${t('编辑')}</button>` : ''}
-        ${p.canDelete ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del">${icon('trash', 15)}</button>` : ''}</div></div>
-    <div class="stage-track">${s.stages.map((st, i) => {
-      const idx = s.stages.findIndex((x) => x.id === p.stage);
-      return `<button class="stage-step ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}" data-stage="${esc(st.id)}" ${p.canEdit ? '' : 'disabled'}><span>${i + 1}</span>${esc(t(st.name))}</button>`;
-    }).join('')}</div>
+        ${p.canDelete ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del" aria-label="${t('删除')}">${icon('trash', 15)}</button>` : ''}</div></div>
+    <div class="stage-track">${s.stages.map((st, i) => `<button class="stage-step ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}" data-stage="${esc(st.id)}" ${p.canEdit ? '' : 'disabled'}><span>${i + 1}</span>${esc(t(st.name))}</button>`).join('')}</div>
+    <nav class="p-tabs">${TABS().map(([k, l, ic]) => `<a class="${k === tab ? 'active' : ''}" href="${link(k)}">${icon(ic, 15)} ${l}${counts[k] ? ` <small>${counts[k]}</small>` : ''}</a>`).join('')}</nav>
+    <div id="p-body"></div>`);
+  bindShell(s.id);
+  const again = () => { if (location.hash.startsWith('#/projects/p/' + id)) return detail(id, hashQuery(), true); P = null; };
+  const v = $('#view');
+  bindSaveBtns(v);
+  $('#p-edit')?.addEventListener('click', () => projectForm(p));
+  $('#p-del')?.addEventListener('click', async () => {
+    if (!(await confirmBox(t('删除项目「{title}」？里面的任务也会一起隐藏。', { title: p.title }), t('删除')))) return;
+    await call('projects.delete', { id });
+    toast(t('已删除'));
+    location.hash = '/projects/s/' + s.id;
+  });
+  v.querySelectorAll('[data-stage]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.stage === p.stage) return;
+    try { await call('projects.save', { id, stage: b.dataset.stage }); again(); } catch (e) { toast(e.message, 'error'); }
+  }));
+  const body = $('#p-body');
+  ({ home: tabHome, tasks: tabTasks, board: tabBoard, calendar: tabCalendar, files: tabFiles })[tab](body, { id, p, s, d, query, again, link, fileCount });
+  bindTips(v);
+}
+
+const byDue = (a, b) => ((a.dueDate || '9999') < (b.dueDate || '9999') ? -1 : 1);
+
+function tabHome(box, { id, p, s, d, again, link, fileCount }) {
+  const last = s.stages[s.stages.length - 1];
+  const open = d.tasks.filter((x) => x.status !== 'done').sort(byDue);
+  const late = open.filter((x) => overdue(x.dueDate));
+  const pr = progress(id);
+  const people = p.members.filter((m) => m !== p.ownerId);
+  const stat = (n, label, href, cls = '') => `<a class="stat stat-link ${cls}" href="${href}"><div class="stat-n">${n}</div><div class="stat-l">${label}</div><span class="stat-go">${t('查看')} →</span></a>`;
+  box.innerHTML = `
+    <div class="stats">
+      ${stat(pr.total ? pr.pct + '%' : '—', t('任务完成 {a} / {b}', { a: pr.done, b: pr.total }), link('tasks'))}
+      ${stat(open.length, t('还没完成的任务'), link('tasks', '&f=open'))}
+      ${stat(late.length, t('逾期任务'), link('tasks', '&f=late'), late.length ? 'warn' : '')}
+      ${stat(fileCount, t('照片和文件'), link('files'))}
+    </div>
     <div class="detail-grid">
       <div>
         ${p.description ? `<div class="card pad body">${renderBody(p.description, state.users)}</div>` : ''}
         ${p.conclusion || p.stage === last.id ? `<div class="card pad conclusion"><h5>${t('结论')}</h5>${p.conclusion ? `<div class="body">${esc(p.conclusion)}</div>` : `<p class="muted small">${t('结案时请写一句结论（按「编辑」）。')}</p>`}</div>` : ''}
+        ${d.tasks.length ? `<div class="dash-grid">
+          <div class="card pad"><div class="card-head"><h3>${t('任务状态')}</h3></div>${statusDonut(d.tasks, (st) => link('tasks', '&f=' + st))}</div>
+          <div class="card pad"><div class="card-head"><h3>${t('谁还有任务')}</h3></div>${workload(d.tasks, (uid) => link('tasks', '&f=open&who=' + uid))}</div>
+        </div>` : ''}
         <div class="card pad">
-          <div class="card-head"><h3>${t('任务清单')} <small class="muted">${pr.done}/${pr.total}</small></h3></div>
-          ${pr.total ? `<div class="kc-progress big"><span style="width:${pr.pct}%"></span></div>` : ''}
-          <div class="task-rows">${openTasks.map((x) => taskRow(x, false)).join('')}</div>
-          ${p.canEdit ? `
-            <form class="task-add" id="task-add">
-              <input name="title" placeholder="${t('新增任务…')}" maxlength="200">
-              <select name="assigneeId"><option value="">${t('负责人')}</option>${activeUsers().map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select>
-              <input type="date" name="dueDate">
-              <button class="btn btn-primary btn-sm" type="submit">${icon('plus', 15)}</button>
-            </form>` : ''}
-          ${doneTasks.length ? `<details class="done-list"><summary>${t('已完成 {n} 个', { n: doneTasks.length })}</summary><div class="task-rows">${doneTasks.map((x) => taskRow(x, false)).join('')}</div></details>` : ''}
+          <div class="card-head"><h3>${t('接下来的任务')}</h3><a class="link-btn small" href="${link('tasks')}">${t('全部')} →</a></div>
+          ${open.length ? `<div class="task-rows">${open.slice(0, 5).map((x) => taskRow(x, false)).join('')}</div>` : `<p class="muted small">${d.tasks.length ? t('任务都完成了！') : t('还没有任务')}</p>`}
+        </div>
+        <div class="card pad">
+          <div class="card-head"><h3>${t('照片和文件')}</h3><a class="link-btn small" href="${link('files')}">${fileCount ? t('全部') : p.canUpload ? t('上传') : t('查看')} →</a></div>
+          ${fileCount ? `<div class="pf-strip">${recentFiles(d.files, P.thumbs, id)}</div>` : `<p class="muted small">${t('这里还没有文件')}</p>`}
         </div>
         <h3 class="section-title">${t('讨论')} <small class="muted">${d.comments.length}</small></h3>
         <div class="comments">${d.comments.map((c) => `
@@ -400,50 +552,139 @@ export async function detail(id) {
         <dl>
           <dt>${t('阶段')}</dt><dd><span class="pill">${esc(t(s.stages.find((x) => x.id === p.stage)?.name || ''))}</span></dd>
           <dt>${t('负责人')}</dt><dd class="person">${avatar(user(p.ownerId), 24)} ${esc(userName(p.ownerId))}</dd>
-          <dt>${t('参与成员')}</dt><dd>${people.length > 1 ? people.slice(1).map((m) => `<div class="person">${avatar(user(m), 22)} ${esc(userName(m))}</div>`).join('') : '<span class="muted">—</span>'}</dd>
+          <dt>${t('参与成员')}</dt><dd>${people.length ? people.map((m) => `<div class="person">${avatar(user(m), 22)} ${esc(userName(m))}</div>`).join('') : '<span class="muted">—</span>'}</dd>
           <dt>${t('客户')}</dt><dd>${esc(p.client || '—')}</dd>
           <dt>${t('截止日')}</dt><dd>${p.dueDate ? dueText(p.dueDate, p.stage === last.id) : '—'}</dd>
           <dt>${t('建立于')}</dt><dd class="small muted">${esc(userName(p.createdBy))} · ${esc(fmt.short(p.createdAt))}</dd>
         </dl>
       </aside>
-    </div>`);
-  bindShell(s.id);
-  const v = $('#view');
-  const again = () => detail(id);
-  bindSaveBtns(v);
-  $('#p-edit')?.addEventListener('click', () => projectForm(p));
-  $('#p-del')?.addEventListener('click', async () => {
-    if (!(await confirmBox(t('删除项目「{title}」？里面的任务也会一起隐藏。', { title: p.title }), t('删除')))) return;
-    await call('projects.delete', { id });
-    toast(t('已删除'));
-    location.hash = '/projects/s/' + s.id;
-  });
-  v.querySelectorAll('[data-stage]').forEach((b) => b.addEventListener('click', async () => {
-    if (b.dataset.stage === p.stage) return;
-    try { await call('projects.save', { id, stage: b.dataset.stage }); again(); } catch (e) { toast(e.message, 'error'); }
-  }));
-  $('#task-add')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    if (!f.title.value.trim()) return f.title.focus();
-    try {
-      await call('tasks.save', { projectId: id, title: f.title.value, assigneeId: f.assigneeId.value, dueDate: f.dueDate.value });
-      again();
-    } catch (err) { toast(err.message, 'error'); }
-  });
-  bindTaskRows(v, again);
-  const form = $('#cform');
+    </div>`;
+  bindTaskRows(box, again);
+  loadThumbs(id, box);
+  const form = $('#cform', box);
   attachMentions(form.body, () => state.users);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!form.body.value.trim()) return;
     try { await call('comments.create', { parentType: 'project', parentId: id, body: form.body.value }); again(); } catch (err) { toast(err.message, 'error'); }
   });
-  v.querySelectorAll('[data-delc]').forEach((b) => b.addEventListener('click', async () => {
+  box.querySelectorAll('[data-delc]').forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmBox(t('确定删除这则留言？'), t('删除')))) return;
     await call('comments.delete', { id: b.dataset.delc });
     again();
   }));
+}
+
+/** 新增任务的小表单 */
+function taskAdd(p) {
+  return p.canEdit ? `
+    <form class="task-add" id="task-add">
+      <input name="title" placeholder="${t('新增任务…')}" maxlength="200">
+      <select name="assigneeId" aria-label="${t('负责人')}"><option value="">${t('负责人')}</option>${activeUsers().map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select>
+      <input type="date" name="dueDate" aria-label="${t('截止日')}">
+      <button class="btn btn-primary btn-sm" type="submit" aria-label="${t('新增任务…')}">${icon('plus', 15)}</button>
+    </form>` : '';
+}
+function bindTaskAdd(box, id, again) {
+  $('#task-add', box)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (!f.title.value.trim()) return f.title.focus();
+    try {
+      await call('tasks.save', { projectId: id, title: f.title.value, assigneeId: f.assigneeId.value, dueDate: f.dueDate.value });
+      await again();
+      $('#task-add input')?.focus(); // 可以一直加下去
+    } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+function tabTasks(box, { id, p, d, query, again, link }) {
+  const S = STATUS();
+  const who = query.get('who') || '';
+  const F = {
+    '': [t('全部'), () => true],
+    open: [t('未完成'), (x) => x.status !== 'done'],
+    late: [t('逾期'), (x) => overdue(x.dueDate, x.status === 'done')],
+    todo: [S.todo, (x) => x.status === 'todo'],
+    doing: [S.doing, (x) => x.status === 'doing'],
+    done: [S.done, (x) => x.status === 'done'],
+  };
+  const key = F[query.get('f')] ? query.get('f') : '';
+  const pool = d.tasks.filter((x) => !who || (x.assigneeId || 'none') === who);
+  const list = pool.filter(F[key][1]);
+  const open = list.filter((x) => x.status !== 'done').sort(byDue);
+  const done = list.filter((x) => x.status === 'done').sort((a, b) => (a.completedAt < b.completedAt ? 1 : -1));
+  const pr = progress(id);
+  const href = (f, w = who) => link('tasks', (f ? '&f=' + f : '') + (w ? '&who=' + w : ''));
+  box.innerHTML = `
+    <div class="pf-bar"><div class="chips">${Object.entries(F).map(([k, [l, fn]]) => `<a class="chip ${k === key ? 'active' : ''}" href="${href(k)}">${l} <b class="chip-n">${pool.filter(fn).length}</b></a>`).join('')}</div>
+      ${who ? `<span class="filter-chip">${esc(who === 'none' ? t('未指派') : userName(who))} <a href="${href(key, '')}" title="${t('清除筛选')}" aria-label="${t('清除筛选')}">${icon('x', 12)}</a></span>` : ''}</div>
+    <div class="card pad">
+      <div class="card-head"><h3>${t('任务清单')} <small class="muted">${pr.done}/${pr.total}</small></h3></div>
+      ${pr.total ? `<div class="kc-progress big"><span style="width:${pr.pct}%"></span></div>` : ''}
+      <div class="task-rows">${open.map((x) => taskRow(x, false)).join('') || (key === 'done' ? '' : `<p class="muted small">${d.tasks.length ? t('没有符合的任务') : t('还没有任务')}</p>`)}</div>
+      ${taskAdd(p)}
+      ${done.length ? `<details class="done-list" ${key === 'done' ? 'open' : ''}><summary>${t('已完成 {n} 个', { n: done.length })}</summary><div class="task-rows">${done.map((x) => taskRow(x, false)).join('')}</div></details>` : ''}
+    </div>`;
+  bindTaskRows(box, again);
+  bindTaskAdd(box, id, again);
+}
+
+function tabBoard(box, { id, p, d, again }) {
+  const S = STATUS();
+  box.innerHTML = `<div class="board">${Object.keys(S).map((st) => {
+    const col = d.tasks.filter((x) => x.status === st).sort(byDue);
+    return `<div class="col" data-drop="${st}"><div class="col-head"><i class="st-dot st-${st}"></i>${S[st]}<small>${col.length}</small></div>
+      <div class="col-body">${col.map((x) => { const u = user(x.assigneeId); return `
+        <div class="kcard ${canTask(x) ? '' : 'locked'}" draggable="${canTask(x)}" data-drag="${x.id}">
+          <a href="#" class="kc-title" data-open="${x.id}">${esc(x.title)}</a>
+          <div class="kc-foot">${dueText(x.dueDate, st === 'done')}<span class="grow"></span>${u ? avatar(u, 22) : ''}</div>
+        </div>`; }).join('') || `<div class="drop-hint">${t('拖到这里')}</div>`}</div></div>`;
+  }).join('')}</div>${p.canEdit ? `<div class="card pad">${taskAdd(p)}</div>` : ''}`;
+  bindTaskRows(box, again);
+  bindTaskAdd(box, id, again);
+  dragDrop(box, async (tid, st) => {
+    try { await call('tasks.save', { id: tid, status: st }); } catch (e) { toast(e.message, 'error'); }
+    again();
+  });
+}
+
+function tabCalendar(box, { p, d, query, again, link }) {
+  const today = todayStr();
+  const mo = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.get('mo') || '') ? query.get('mo') : today.slice(0, 7);
+  const [y, m] = mo.split('-').map(Number);
+  const move = (n) => { const k = y * 12 + (m - 1) + n; return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`; };
+  const first = mo + '-01';
+  const start = addDays(first, -weekdayIdx(first));
+  const days = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  if (days[35].slice(0, 7) !== mo) days.length = 35;
+  const color = (x) => (x.status === 'done' ? 'var(--c-done)' : overdue(x.dueDate) ? 'var(--c-late)' : 'var(--c-doing)');
+  const inMonth = d.tasks.filter((x) => (x.dueDate || '').startsWith(mo)).sort(byDue);
+  const none = d.tasks.filter((x) => !x.dueDate && x.status !== 'done');
+  box.innerHTML = `
+    <div class="cal-nav">
+      <a class="icon-btn" href="${link('calendar', '&mo=' + move(-1))}" aria-label="${t('上个月')}">‹</a>
+      <h2>${t('{y} 年 {m} 月', { y, m, month: new Intl.DateTimeFormat(LOCALE, { month: 'long' }).format(new Date(y, m - 1, 1)) })}</h2>
+      <a class="icon-btn" href="${link('calendar', '&mo=' + move(1))}" aria-label="${t('下个月')}">›</a>
+      <a class="btn btn-ghost btn-sm" href="${link('calendar')}">${t('今天')}</a>
+    </div>
+    <div class="month p-month"><div class="wk">${['一', '二', '三', '四', '五', '六', '日'].map((w) => `<span>${t(w)}</span>`).join('')}</div>
+      <div class="cells">${days.map((day) => `<div class="day ${day.slice(0, 7) === mo ? '' : 'other'} ${day === today ? 'today' : ''}"><span class="num">${Number(day.slice(8))}</span>
+        ${p.dueDate === day ? `<span class="ev" style="--c:var(--gold)" title="${t('项目截止日')}">${icon('flag', 11)} ${t('项目截止日')}</span>` : ''}
+        ${d.tasks.filter((x) => x.dueDate === day).map((x) => `<button type="button" class="ev ${x.status === 'done' ? 'ev-done' : ''}" style="--c:${color(x)}" data-open="${x.id}" title="${esc(x.title)}">${esc(x.title)}</button>`).join('')}</div>`).join('')}</div></div>
+    <div class="legend chart-legend"><span><i class="c-doing"></i>${t('还没到期')}</span><span><i class="c-late"></i>${t('逾期')}</span><span><i class="c-done"></i>${t('完成')}</span></div>
+    <div class="dash-grid" style="margin-top:14px">
+      <div class="card pad"><div class="card-head"><h3>${t('这个月的任务')}</h3></div>${inMonth.length ? `<div class="task-rows">${inMonth.map((x) => taskRow(x, false)).join('')}</div>` : `<p class="muted small">${t('这个月没有任务到期')}</p>`}</div>
+      <div class="card pad"><div class="card-head"><h3>${t('没有截止日')}</h3></div>${none.length ? `<div class="task-rows">${none.map((x) => taskRow(x, false)).join('')}</div>` : `<p class="muted small">${t('没有')}</p>`}</div>
+    </div>`;
+  bindTaskRows(box, again);
+}
+
+function tabFiles(box, { id, p, d, query, again }) {
+  const draw = () => renderFiles(box, { project: p, files: d.files, thumbs: P.thumbs, canUpload: p.canUpload, folderId: query.get('f'), refresh: again });
+  draw();
+  const before = P.thumbs;
+  loadThumbs(id, box).then(() => { if (box.isConnected && P?.id === id && P.thumbs !== before) draw(); });
 }
 
 /* ---------------- 表单 ---------------- */
@@ -486,7 +727,7 @@ function projectForm(p, sectionId) {
       if (!data.title.trim()) throw new Error(t('请填写项目名称'));
       const saved = await call('projects.save', data);
       toast(p ? t('已保存') : t('已建立'));
-      if (location.hash === '#/projects/p/' + saved.id) detail(saved.id);
+      if (location.hash.startsWith('#/projects/p/' + saved.id)) detail(saved.id, hashQuery(), true);
       else location.hash = '/projects/p/' + saved.id;
     },
   });

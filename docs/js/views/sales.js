@@ -26,8 +26,10 @@ export async function view(query) {
   const q = (query.get('q') || '').toLowerCase();
   const d = await call('sales.list', { year });
   const admin = d.admin;
+  if (admin && query.get('who')) return person(query, d, year);
   const years = [...new Set([todayStr().slice(0, 4), ...d.years])].sort().reverse();
-  const recs = d.records.filter((r) => !q || (r.project + ' ' + (r.client || '')).toLowerCase().includes(q));
+  const mon = monthOf(query, year);
+  const recs = d.records.filter((r) => (!mon || r.date.startsWith(mon)) && (!q || (r.project + ' ' + (r.client || '')).toLowerCase().includes(q)));
   const value = (r) => (admin ? r.amount : r.myShare);
   const thisMonth = todayStr().slice(0, 7);
   const sum = (list, f) => list.reduce((s, r) => s + (Number(f(r)) || 0), 0);
@@ -66,17 +68,17 @@ export async function view(query) {
     <div class="${admin ? 'dash-grid' : ''}">
       <div class="card pad">
         <div class="card-head"><h3>${admin ? t('每月团队业绩') : t('每月我的业绩')}</h3><small class="muted">${year} · RM</small></div>
-        ${chart(months)}
+        ${chart(months, mon)}
       </div>
       ${admin ? `<div class="card pad">
-        <div class="card-head"><h3>${t('成员业绩')}</h3><small class="muted">${year}</small></div>
-        ${people.length ? `<table class="tbl compact"><thead><tr><th>${t('成员')}</th><th class="num">${t('笔数')}</th><th class="num">${t('业绩')}</th><th class="num">%</th></tr></thead><tbody>
-          ${people.map((x) => `<tr><td class="person">${avatar(user(x.id), 22)} ${esc(userName(x.id))}</td><td class="num">${x.n}</td><td class="num">${rm(x.total)}</td><td class="num muted">${x.pct.toFixed(0)}%</td></tr>`).join('')}
+        <div class="card-head"><h3>${t('成员业绩')}</h3><small class="muted">${t('点名字看明细')}</small></div>
+        ${people.length ? `<table class="tbl compact"><thead><tr><th>${t('成员')}</th><th class="num">${t('笔数')}</th><th class="num">${t('业绩')}</th><th class="num">%</th><th></th></tr></thead><tbody>
+          ${people.map((x) => `<tr class="row-link" data-href="${whoLink(x.id, year)}"><td><a class="person" href="${whoLink(x.id, year)}" title="${t('看这笔业绩从哪里来')}">${avatar(user(x.id), 22)} ${esc(userName(x.id))}</a></td><td class="num">${x.n}</td><td class="num"><b>${rm(x.total)}</b></td><td class="num muted">${x.pct.toFixed(0)}%</td><td class="go">›</td></tr>`).join('')}
         </tbody></table>` : `<p class="muted small">${t('这一年还没有记录')}</p>`}
       </div>` : ''}
     </div>
     <div class="filters" style="margin-top:22px">
-      <label class="search">${icon('search', 15)}<input id="q" placeholder="${t('搜寻项目或客户')}" value="${esc(query.get('q') || '')}"></label>
+      <label class="search">${icon('search', 15)}<input id="q" placeholder="${t('搜寻项目或客户')}" value="${esc(query.get('q') || '')}"></label>${monthChip(mon)}
     </div>
     <div class="card table-wrap"><table class="tbl"><thead><tr>
       <th>${t('日期')}</th><th>${t('项目')}</th><th>${t('客户')}</th><th class="num">${t('项目总额')}</th>
@@ -86,7 +88,7 @@ export async function view(query) {
         <td class="nowrap">${esc(fmt.short(r.date))}</td><td><b>${esc(r.project)}</b>${admin && r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}</td><td>${esc(r.client || '')}</td>
         <td class="num">${rm(r.amount)}</td>
         ${admin
-          ? `<td class="small">${r.shares.map((s) => `<span class="share">${esc(userName(s.userId))} <b>${rm(s.amount)}</b></span>`).join('')}</td>
+          ? `<td class="small">${r.shares.map((s) => `<a class="share" href="${whoLink(s.userId, year)}">${esc(userName(s.userId))} <b>${rm(s.amount)}</b></a>`).join('')}</td>
              <td class="right nowrap"><button class="icon-btn" data-edit="${r.id}" title="${t('编辑')}">${icon('edit', 15)}</button><button class="icon-btn danger-text" data-del="${r.id}" title="${t('删除')}">${icon('trash', 15)}</button></td>`
           : `<td class="num"><b>${rm(r.myShare)}</b></td>`}
       </tr>`).join('') || `<tr><td colspan="${admin ? 6 : 5}" class="empty small">${t('这一年还没有记录')}</td></tr>`}
@@ -94,8 +96,8 @@ export async function view(query) {
     ${recs.length ? `<tfoot><tr><td colspan="3">${t('合计')}</td><td class="num">${rm(sum(recs, (r) => r.amount))}</td>${admin ? '<td></td><td></td>' : `<td class="num">${rm(sum(recs, (r) => r.myShare))}</td>`}</tr></tfoot>` : ''}
     </table></div>`;
 
-  const qs = (patch) => '#/sales?' + new URLSearchParams({ year, q: query.get('q') || '', ...patch }).toString();
-  $('#year').addEventListener('change', (e) => (location.hash = qs({ year: e.target.value })));
+  const qs = (patch) => '#/sales?' + new URLSearchParams({ year, q: query.get('q') || '', m: query.get('m') || '', ...patch }).toString();
+  $('#year').addEventListener('change', (e) => (location.hash = qs({ year: e.target.value, m: '' })));
   $('#q').addEventListener('change', (e) => (location.hash = qs({ q: e.target.value })));
   $('#export').addEventListener('click', () => csv(`sales-${year}.csv`, admin
     ? [[t('日期'), t('项目'), t('客户'), t('项目总额'), t('成员'), t('业绩'), t('备注')],
@@ -110,11 +112,95 @@ export async function view(query) {
     toast(t('已删除'));
     view(query);
   }));
-  bindChart();
+  bindChart((m) => (location.hash = qs({ m: mon.endsWith('-' + m) ? '' : m })));
+  $('#m-clear')?.addEventListener('click', () => (location.hash = qs({ m: '' })));
+  bindRowLinks($('#view'));
+}
+
+const whoLink = (id, year) => `#/sales?${new URLSearchParams({ year, who: id })}`;
+
+/** 网址里的 m=08 → '2026-08'（没有就空白） */
+function monthOf(query, year) {
+  const m = query.get('m') || '';
+  return /^(0[1-9]|1[0-2])$/.test(m) ? `${year}-${m}` : '';
+}
+
+function monthChip(mon) {
+  return mon ? `<span class="filter-chip">${esc(monthName(Number(mon.slice(5)) - 1))} <button type="button" class="chip-x" id="m-clear" aria-label="${t('清除筛选')}">${icon('x', 12)}</button></span>` : '';
+}
+
+/** 整列都可以点（里面的连结、按钮照旧） */
+function bindRowLinks(root) {
+  root.querySelectorAll('tr[data-href]').forEach((tr) => tr.addEventListener('click', (e) => { if (!e.target.closest('a,button')) location.hash = tr.dataset.href; }));
+}
+
+/* ---------------- 管理员：某个人的明细（钱从哪里来） ---------------- */
+function person(query, d, year) {
+  const id = query.get('who');
+  const u = user(id);
+  const years = [...new Set([todayStr().slice(0, 4), year, ...d.years])].sort().reverse();
+  const mon = monthOf(query, year);
+  const cut = (n) => Math.round(n * 100) / 100;
+  // 一笔记录里同一个人出现两次就加起来
+  const all = d.records.map((r) => ({ ...r, mine: cut(r.shares.filter((s) => s.userId === id).reduce((a, s) => a + s.amount, 0)), in: r.shares.some((s) => s.userId === id) })).filter((r) => r.in);
+  const sum = (list) => cut(list.reduce((a, r) => a + r.mine, 0));
+  const total = sum(all);
+  const team = d.records.reduce((a, r) => a + r.shares.reduce((b, s) => b + s.amount, 0), 0);
+  const months = Array.from({ length: 12 }, (_, m) => {
+    const key = `${year}-${String(m + 1).padStart(2, '0')}`;
+    return { m, key, v: sum(all.filter((r) => r.date.startsWith(key))) };
+  });
+  const list = all.filter((r) => !mon || r.date.startsWith(mon)).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const listTotal = sum(list);
+  const top = all.slice().sort((a, b) => b.mine - a.mine)[0];
+  const qs = (patch) => '#/sales?' + new URLSearchParams({ year, who: id, m: query.get('m') || '', ...patch }).toString();
+  const others = [...new Set(d.records.flatMap((r) => r.shares.map((s) => s.userId)))].concat(id).filter((x, i, a) => a.indexOf(x) === i);
+  const stat = (n, l, s) => `<div class="stat"><div class="stat-n money">${n}</div><div class="stat-l">${l}</div>${s ? `<div class="stat-s">${s}</div>` : ''}</div>`;
+
+  $('#view').innerHTML = `
+    <a class="back" href="#/sales?year=${year}">${icon('arrowLeft', 15)} ${t('业绩报表')}</a>
+    <div class="page-head"><div class="who-head">${avatar(u, 46)}<div><div class="eyebrow">${t('管理员 · 成员业绩明细')}</div><h1>${esc(userName(id))}</h1></div></div>
+      <div class="head-actions">
+        <select id="who" aria-label="${t('成员')}">${others.map((x) => `<option value="${esc(x)}" ${x === id ? 'selected' : ''}>${esc(userName(x))}</option>`).join('')}</select>
+        <select id="year" aria-label="${t('年份')}">${years.map((y) => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select>
+        <button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button>
+      </div></div>
+    <div class="stats">
+      ${stat(rm(total), t('{y} 年个人业绩', { y: year }), t('{n} 笔记录', { n: all.length }))}
+      ${stat((team ? (total / team) * 100 : 0).toFixed(0) + '%', t('占团队分配'), '')}
+      ${stat(rm(all.length ? total / all.length : 0), t('平均每笔'), '')}
+      ${stat(top ? rm(top.mine) : '—', t('最大的一笔'), top ? esc(top.project) : '')}
+    </div>
+    <div class="card pad" style="margin-bottom:18px">
+      <div class="card-head"><h3>${t('每月个人业绩')}</h3><small class="muted">${t('点月份只看那个月')}</small></div>
+      ${chart(months, mon)}
+    </div>
+    <div class="card-head" style="align-items:center"><h3>${t('{v} 从哪里来', { v: rm(listTotal) })}</h3>${monthChip(mon)}</div>
+    <div class="card table-wrap"><table class="tbl"><thead><tr>
+      <th>${t('日期')}</th><th>${t('项目')}</th><th>${t('客户')}</th><th class="num">${t('项目总额')}</th><th>${t('一起分的人')}</th><th class="num">${t('个人业绩')}</th><th>${t('占比')}</th><th></th>
+    </tr></thead><tbody>
+      ${list.map((r) => { const pct = listTotal ? (r.mine / listTotal) * 100 : 0; return `<tr>
+        <td class="nowrap">${esc(fmt.date(r.date))}</td><td><b>${esc(r.project)}</b>${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}</td><td>${esc(r.client || '')}</td>
+        <td class="num">${rm(r.amount)}</td>
+        <td class="small">${r.shares.filter((s) => s.userId !== id).map((s) => `<a class="share" href="${whoLink(s.userId, year)}">${esc(userName(s.userId))} <b>${rm(s.amount)}</b></a>`).join('') || '<span class="muted">—</span>'}</td>
+        <td class="num"><b>${rm(r.mine)}</b></td>
+        <td class="nowrap"><span class="mini-bar"><i style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></span> <small class="muted">${pct.toFixed(0)}%</small></td>
+        <td class="right"><button class="icon-btn" data-edit="${r.id}" title="${t('编辑')}">${icon('edit', 15)}</button></td>
+      </tr>`; }).join('') || `<tr><td colspan="8" class="empty small">${t('没有记录')}</td></tr>`}
+    </tbody>
+    ${list.length ? `<tfoot><tr><td colspan="5">${t('合计')} · ${t('{n} 笔记录', { n: list.length })}</td><td class="num">${rm(listTotal)}</td><td></td><td></td></tr></tfoot>` : ''}
+    </table></div>`;
+
+  $('#who').addEventListener('change', (e) => (location.hash = qs({ who: e.target.value })));
+  $('#year').addEventListener('change', (e) => (location.hash = qs({ year: e.target.value, m: '' })));
+  $('#m-clear')?.addEventListener('click', () => (location.hash = qs({ m: '' })));
+  $('#export').addEventListener('click', () => csv(`sales-${year}-${userName(id)}.csv`, [[t('日期'), t('项目'), t('客户'), t('项目总额'), t('个人业绩'), t('备注')], ...list.map((r) => [r.date, r.project, r.client, r.amount, r.mine, r.notes]), [t('合计'), '', '', '', listTotal, '']]));
+  $('#view').querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => saleForm(d.records.find((r) => r.id === b.dataset.edit), query)));
+  bindChart((m) => (location.hash = qs({ m: mon.endsWith('-' + m) ? '' : m })));
 }
 
 /* 单一系列的月份柱状图：一个颜色、不需要图例；滑过显示数值；下方表格就是资料表 */
-function chart(months) {
+function chart(months, picked = '') {
   const max = Math.max(...months.map((x) => x.v), 0);
   const nice = niceMax(max);
   const W = 640, H = 220, L = 52, R = 8, T = 10, B = 26;
@@ -128,7 +214,7 @@ function chart(months) {
     const h = H - B - top;
     const r = Math.min(4, h);
     const path = h > 0 ? `M${cx - barW / 2},${H - B} V${top + r} Q${cx - barW / 2},${top} ${cx - barW / 2 + r},${top} H${cx + barW / 2 - r} Q${cx + barW / 2},${top} ${cx + barW / 2},${top + r} V${H - B} Z` : '';
-    return `<g class="bar-g" data-tip="${esc(monthName(x.m))}: ${esc(rm(x.v))}">
+    return `<g class="bar-g ${picked && x.key !== picked ? 'dim' : ''}" data-m="${x.key.slice(5)}" tabindex="0" role="button" aria-label="${esc(monthName(x.m))}: ${esc(rm(x.v))}" data-tip="${esc(monthName(x.m))}: ${esc(rm(x.v))}">
       <rect x="${L + bw * i}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent"/>
       ${path ? `<path d="${path}" class="bar"/>` : ''}
       <text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${esc(monthName(x.m))}</text></g>`;
@@ -145,11 +231,13 @@ function niceMax(v) {
   return 10 * p;
 }
 
-function bindChart() {
+function bindChart(onPick) {
   const wrap = $('.chart-wrap');
   if (!wrap) return;
   const tip = $('.tip', wrap);
   wrap.querySelectorAll('.bar-g').forEach((g) => {
+    g.addEventListener('click', () => onPick(g.dataset.m));
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(g.dataset.m); } });
     g.addEventListener('mouseenter', () => { tip.textContent = g.dataset.tip; tip.hidden = false; g.classList.add('hover'); });
     g.addEventListener('mousemove', (e) => { const b = wrap.getBoundingClientRect(); tip.style.left = (e.clientX - b.left + 12) + 'px'; tip.style.top = (e.clientY - b.top - 30) + 'px'; });
     g.addEventListener('mouseleave', () => { tip.hidden = true; g.classList.remove('hover'); });

@@ -105,9 +105,41 @@ const Db = (function () {
     return all(name).find(function (r) { return r.id === String(id); }) || null;
   }
 
+  /**
+   * 只读「第一栏等于 value」的列（先读第一栏，再只拿需要的那几段）。
+   * 给资料量大、又不需要整张读的分页用，例如照片缩图。
+   */
+  function whereFirst(name, value) {
+    const sh = sheet(name);
+    const cols = SCHEMA[name];
+    const last = sh.getLastRow();
+    if (last < 2) return [];
+    const keys = sh.getRange(2, 1, last - 1, 1).getValues();
+    const out = [];
+    let from = -1;
+    for (let i = 0; i <= keys.length; i++) {
+      const hit = i < keys.length && String(keys[i][0]) === String(value);
+      if (hit && from < 0) from = i;
+      if (!hit && from >= 0) {
+        sh.getRange(from + 2, 1, i - from, cols.length).getValues().forEach(function (r, k) {
+          const o = { _row: from + 2 + k };
+          cols.forEach(function (c, j) { o[c] = r[j] === '' || r[j] == null ? '' : String(r[j]); });
+          out.push(o);
+        });
+        from = -1;
+      }
+    }
+    return out;
+  }
+
+  /** 丢掉快取：排队等到自己写入时，要重新读一次最新的 */
+  function forget(name) {
+    delete cache[name];
+  }
+
   function live(name) {
     return all(name).filter(function (r) { return r.deleted !== '1'; });
   }
 
-  return { book: book, sheet: sheet, all: all, live: live, byId: byId, insert: insert, insertMany: insertMany, update: update, removeRows: removeRows };
+  return { book: book, sheet: sheet, all: all, live: live, byId: byId, whereFirst: whereFirst, forget: forget, insert: insert, insertMany: insertMany, update: update, removeRows: removeRows };
 })();

@@ -64,6 +64,14 @@ function routes_() {
     'projects.get': { fn: projectsGet_ },
     'projects.save': { write: true, fn: projectsSave_ },
     'projects.delete': { write: true, fn: projectsDelete_ },
+    'files.list': { fn: filesList_ },
+    'files.upload': { fn: filesUpload_ },     // 自己处理排队（存进 Drive 的那几秒不挡住别人）
+    'files.download': { fn: filesDownload_ },
+    'files.folder': { write: true, fn: filesFolder_ },
+    'files.link': { write: true, fn: filesLink_ },
+    'files.update': { write: true, fn: filesUpdate_ },
+    'files.delete': { write: true, fn: filesDelete_ },
+    'files.announce': { write: true, fn: filesAnnounce_ },
     'tasks.save': { write: true, fn: tasksSave_ },
     'tasks.delete': { write: true, fn: tasksDelete_ },
     'sections.save': { write: true, fn: sectionsSave_ },
@@ -91,10 +99,15 @@ function route_(req) {
   const me = r.public ? null : auth_(req.token);
   if (r.roles && r.roles.indexOf(me.role) < 0) throw err_('你没有权限做这件事', 403);
   if (!r.write) return r.fn(req, me);
+  return withLock_(function () { return r.fn(req, me); });
+}
+
+/** 排队写入：同一时间只有一个人在写 */
+function withLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw err_('系统忙碌中，请几秒后再试', 503);
   try {
-    return r.fn(req, me);
+    return fn();
   } finally {
     lock.releaseLock();
   }

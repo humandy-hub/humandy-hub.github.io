@@ -84,6 +84,14 @@ function seed() {
     tk('t7', 'pr3', '计算报价', 'u1', addDays(t, 2), 'todo'), tk('t8', 'pr5', '开报名表', 'u4', addDays(t, 0), 'doing'),
     tk('t9', 'pr5', 'FB 宣传帖', 'u5', '', 'todo'), tk('t10', 'pr6', '写第 1–3 单元', 'u5', addDays(t, 14), 'doing'),
   ];
+  const pic = (c, text) => 'data:image/svg+xml;base64,' + btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${c}"/><circle cx="500" cy="120" r="50" fill="#fff" opacity=".5"/><path d="M0 400l180-160 130 110 120-90 210 160v60H0z" fill="#fff" opacity=".35"/><text x="30" y="60" font-size="34" font-family="sans-serif" fill="#fff">${text}</text></svg>`);
+  const pf = (id, parentId, kind, name, o = {}) => ({ id, projectId: 'pr1', parentId, kind, name, mimeType: '', size: 0, url: '', uploadedBy: 'u2', createdAt: ago(30), deleted: false, ...o });
+  const photo = (id, parentId, name, c) => { const u = pic(c, name); return pf(id, parentId, 'file', name, { mimeType: 'image/svg+xml', size: 182000, data: u.split(',')[1], thumb: u, uploadedBy: 'u4', createdAt: ago(9) }); };
+  const projectFiles = [
+    pf('pf1', '', 'folder', '场地照片'), photo('pf2', 'pf1', 'hall-1.jpg', '#6b8e9e'), photo('pf3', 'pf1', 'hall-2.jpg', '#9e7f6b'), photo('pf4', '', 'poster.jpg', '#7a6b9e'),
+    pf('pf5', '', 'file', '课程大纲.docx', { mimeType: 'text/plain', size: 48000, data: sample }), pf('pf6', '', 'file', '报价单.pdf', { mimeType: 'text/plain', size: 120000, data: sample, uploadedBy: 'u1' }),
+    pf('pf7', '', 'link', '学员名单（Google Sheet）', { url: 'https://docs.google.com/spreadsheets/' }),
+  ];
   const y = t.slice(0, 4);
   const sale = (id, date, project, client, amount, shares) => ({ id, date, project, client, amount, shares: shares.map(([userId, a]) => ({ userId, amount: a })), notes: '', createdAt: ago(50), deleted: false });
   const sales = [
@@ -93,7 +101,7 @@ function seed() {
     sale('s4', y + '-08-14', 'XYZ 银行领导力工作坊（第一期）', 'XYZ Bank', 24000, [['u3', 10000], ['u1', 8000], ['u2', 4000]]),
     sale('s5', y + '-11-05', 'ABC 公司 AI 行销内训（订金）', 'ABC Sdn Bhd', 9000, [['u2', 5000], ['u3', 2000], ['u4', 1000]]),
   ];
-  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, access: [], bookmarks: [], postReads: [], sessions: {} };
+  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, projectFiles, access: [], bookmarks: [], postReads: [], sessions: {} };
 }
 
 function load() {
@@ -102,7 +110,7 @@ function load() {
   if (!db) db = seed();
   // 旧的演示资料没有新功能的资料，补上
   const fresh = seed();
-  for (const k of ['sections', 'projects', 'tasks', 'sales', 'access', 'bookmarks', 'postReads']) if (!db[k]) db[k] = fresh[k];
+  for (const k of ['sections', 'projects', 'tasks', 'sales', 'access', 'bookmarks', 'postReads', 'projectFiles']) if (!db[k]) db[k] = fresh[k];
   return db;
 }
 function save() {
@@ -423,6 +431,7 @@ Object.assign(handlers, {
       const f = db.folders.find((x) => x.id === i.folderId && !x.deleted);
       if (f && atLeast(me, 'folder', f, 'view')) add('item', i.title, i.fileName + ' ' + (i.description || ''), { id: i.id, link: `/library/${f.id}?item=${i.id}`, sub: f.name, by: i.uploadedBy, at: i.createdAt });
     });
+    vis.forEach((p) => liveFiles(p.id).forEach((f) => add('item', f.name, '', { id: f.id, link: `/projects/p/${p.id}?tab=files&f=${f.kind === 'folder' ? f.id : f.parentId}`, sub: p.title, by: f.uploadedBy, at: f.createdAt })));
     db.events.filter((e) => !e.deleted).forEach((e) => add('event', e.title, e.location + ' ' + e.description, { id: e.id, link: '/calendar?d=' + ymd(e.start) + '&all=1', sub: e.type, by: e.createdBy, at: e.start }));
     for (const k of Object.keys(found)) found[k].sort((a, b) => b.s - a.s || (a.at < b.at ? 1 : -1)).splice(15);
     return found;
@@ -436,6 +445,26 @@ const secOf = (p) => db.sections.find((x) => x.id === p.sectionId);
 const assigned = (p, me) => db.tasks.some((x) => x.projectId === p.id && !x.deleted && x.assigneeId === me.id);
 const canSeeP = (p, me) => atLeast(me, 'section', secOf(p), 'view') || named(p, me) || assigned(p, me);
 const canEditP = (p, me) => atLeast(me, 'section', secOf(p), 'edit') || named(p, me);
+const canUploadP = (p, me) => canEditP(p, me) || assigned(p, me);
+const liveFiles = (pid) => db.projectFiles.filter((f) => f.projectId === pid && !f.deleted);
+const pubFile = ({ data, thumb, ...f }, p, me) => ({ ...f, canEdit: canEditP(p, me) || (f.uploadedBy === me.id && canUploadP(p, me)) });
+const fileProject = (id) => db.projects.find((x) => x.id === id && !x.deleted);
+const filesUnder = (f) => liveFiles(f.projectId).filter((x) => x.parentId === f.id).flatMap((x) => [x, ...filesUnder(x)]);
+/** 看得到 / 可以上传才往下做 */
+const withFile = (need, fn) => (r, me) => {
+  const f = r.id && db.projectFiles.find((x) => x.id === r.id && !x.deleted);
+  const p = fileProject(f ? f.projectId : r.projectId);
+  if (!p || (r.id && !f)) return fail('找不到这个文件', 404);
+  if (!canSeeP(p, me)) return fail('你没有权限看这个项目', 403);
+  if (need === 'upload' && !canUploadP(p, me)) return fail('你在这个项目没有上传的权限', 403);
+  if (need === 'edit' && !pubFile(f, p, me).canEdit) return fail('只能改自己上传的文件', 403);
+  return fn(r, me, p, f);
+};
+const newFile = (p, me, o) => {
+  const f = { id: uid(), projectId: p.id, parentId: '', kind: 'file', name: '', mimeType: '', size: 0, url: '', uploadedBy: me.id, createdAt: now(), deleted: false, ...o };
+  db.projectFiles.push(f);
+  return pubFile(f, p, me);
+};
 const canDeleteP = (p, me) => atLeast(me, 'section', secOf(p), 'edit') || p.ownerId === me.id || p.createdBy === me.id;
 const pubSec = (s, me) => ({ ...s, defaultLevel: defaultLevel('section', s), myLevel: levelOf(me, 'section', s) });
 Object.assign(handlers, {
@@ -445,7 +474,7 @@ Object.assign(handlers, {
     const vis = db.projects.filter((p) => !p.deleted && ok.has(p.sectionId) && canSeeP(p, me));
     const withP = new Set(vis.map((p) => p.sectionId));
     const secs = all.filter((s) => atLeast(me, 'section', s, 'view') || withP.has(s.id)).map((s) => pubSec(s, me));
-    const projects = vis.map((p) => ({ ...p, canEdit: canEditP(p, me), commentCount: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted).length }));
+    const projects = vis.map((p) => ({ ...p, canEdit: canEditP(p, me), commentCount: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted).length, fileCount: liveFiles(p.id).filter((f) => f.kind !== 'folder').length }));
     const okP = new Set(projects.map((p) => p.id));
     return { sections: secs, projects, tasks: db.tasks.filter((x) => !x.deleted && okP.has(x.projectId)) };
   },
@@ -454,11 +483,29 @@ Object.assign(handlers, {
     if (!p) return fail('找不到这个项目', 404);
     if (!canSeeP(p, me)) return fail('你没有权限看这个项目', 403);
     return {
-      project: { ...p, canEdit: canEditP(p, me), canDelete: canDeleteP(p, me) }, section: pubSec(secOf(p), me),
+      project: { ...p, canEdit: canEditP(p, me), canDelete: canDeleteP(p, me), canUpload: canUploadP(p, me) }, section: pubSec(secOf(p), me),
       tasks: db.tasks.filter((x) => x.projectId === p.id && !x.deleted),
       comments: db.comments.filter((c) => c.parentType === 'project' && c.parentId === p.id && !c.deleted),
+      files: liveFiles(p.id).map((f) => pubFile(f, p, me)),
     };
   },
+  'files.list': withFile('', (r, me, p) => ({ files: liveFiles(p.id).map((f) => pubFile(f, p, me)), thumbs: Object.fromEntries(liveFiles(p.id).filter((f) => f.thumb).map((f) => [f.id, f.thumb])), canUpload: canUploadP(p, me) })),
+  'files.upload': withFile('upload', (r, me, p) => newFile(p, me, { parentId: r.parentId || '', name: r.fileName, mimeType: r.mimeType, size: Math.round(r.data.length * 0.75), data: r.data, thumb: r.thumb || '' })),
+  'files.download': withFile('', (r, me, p, f) => ({ fileName: f.name, mimeType: f.mimeType, data: f.data })),
+  'files.folder': withFile('upload', (r, me, p) => {
+    const name = String(r.name || '').trim();
+    const same = liveFiles(p.id).find((f) => f.kind === 'folder' && f.parentId === (r.parentId || '') && f.name.toLowerCase() === name.toLowerCase());
+    return same ? pubFile(same, p, me) : newFile(p, me, { kind: 'folder', parentId: r.parentId || '', name });
+  }),
+  'files.link': withFile('upload', (r, me, p) => (/^https?:\/\//i.test(r.url || '') ? newFile(p, me, { kind: 'link', parentId: r.parentId || '', name: r.name, url: r.url }) : fail('链接要以 http:// 或 https:// 开头'))),
+  'files.update': withFile('edit', (r, me, p, f) => {
+    if (r.parentId && f.kind === 'folder' && (r.parentId === f.id || filesUnder(f).some((x) => x.id === r.parentId))) return fail('不能把文件夹移进它自己里面');
+    if (r.name !== undefined) f.name = r.name;
+    if (r.parentId !== undefined) f.parentId = r.parentId;
+    return pubFile(f, p, me);
+  }),
+  'files.delete': withFile('edit', (r, me, p, f) => { const list = [f, ...filesUnder(f)]; list.forEach((x) => { x.deleted = true; }); return { count: list.length }; }),
+  'files.announce': withFile('upload', (r, me, p) => { notify([p.ownerId, ...p.members], me, 'project', `📎 ${me.name} 在项目「${p.title}」上传了 ${r.count} 个文件`, `/projects/p/${p.id}?tab=files`); return true; }),
   'projects.save': (r, me) => {
     const ex = r.id && db.projects.find((x) => x.id === r.id && !x.deleted);
     if (r.id && !ex) return fail('找不到这个项目', 404);
