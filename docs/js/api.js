@@ -46,6 +46,16 @@ const ANYWHERE = /^(auth|notifications|profile|bookmarks|files)\.|\.(download|up
 const READS = /^(search|bootstrap|access\.matrix)$|\.(list|get|data|items|folders|overview|upcoming)$/;
 const never = () => new Promise(() => {});
 
+/* 动到项目、资料库、文件之后，叫后台在背景整理 Drive 文件夹（不用等它） */
+const TIDY = /^(projects\.(save|delete)|sections\.(save|delete)|library\.(saveFolder|deleteFolder|upload|addLink|delete)|files\.(folder|link|update|delete|announce))$/;
+let tidyTimer = 0;
+function tidyDrive() {
+  clearTimeout(tidyTimer);
+  tidyTimer = setTimeout(() => {
+    fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'drive.sync', token: session.get()?.token }) }).catch(() => {});
+  }, 2500);
+}
+
 export async function call(action, params = {}) {
   const body = { action, token: session.get()?.token, lang: LANG, ...params };
   const from = page;
@@ -81,6 +91,7 @@ export async function call(action, params = {}) {
     if (left() && READS.test(action)) return never();
     throw e;
   }
+  if (TIDY.test(action) && !isDemo()) tidyDrive();
   if (left() && (READS.test(action) || !document.querySelector('.modal-backdrop'))) return never();
   return res.data;
 }

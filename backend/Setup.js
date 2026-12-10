@@ -4,7 +4,8 @@
  *   Drive 文件夹「<APP_NAME> Platform」（平台所有东西都在这一个文件夹）
  *     ├─ 这份后台程序（Apps Script）
  *     ├─ 数据库（Google Sheet，勿分享给同事）
- *     ├─ Files（资料库文件）
+ *     ├─ Files（上传的照片和文件：项目 / 资料库 / 已删除，见 DriveStore.js）
+ *     ├─ 记录 Records（Google Sheet：项目清单、文件清单，每行有 Drive 链接）
  *     └─ Backups（每日备份）
  *   每天凌晨 3 点的自动工作（备份、清理过期登录）
  *   把 SETTINGS.ADMIN_EMAILS 加成管理员
@@ -84,6 +85,9 @@ function setup() {
   const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'dailyJobs'; });
   if (!has) ScriptApp.newTrigger('dailyJobs').timeBased().everyDays(1).atHour(3).create();
   ensureDigestTrigger_();
+  ensureSyncTrigger_();
+  SpreadsheetApp.flush();
+  Db.publish();
 
   const missing = [];
   if (!adminEmails_().length) missing.push('ADMIN_EMAILS（管理员 email，填在「项目设定 → 指令码属性」）');
@@ -101,6 +105,7 @@ function dailyJobs() {
   try { withLock_(cleanupSessions_); } catch (e) { logError_('cleanupSessions', e); }
   try { withLock_(cleanupNotifications_); } catch (e) { logError_('cleanupNotifications', e); }
   try { dailyReminders_(); } catch (e) { logError_('dailyReminders', e); }
+  try { ensureSyncTrigger_(); driveSync_(); } catch (e) { logError_('driveSync', e); }
   try { ensureDigestTrigger_(); } catch (e) { logError_('ensureDigestTrigger', e); }
 }
 

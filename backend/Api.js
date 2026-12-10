@@ -48,7 +48,7 @@ function routes_() {
     'library.items': { fn: libraryItems_ },
     'library.saveFolder': { write: true, fn: librarySaveFolder_ },
     'library.deleteFolder': { roles: MANAGE, write: true, fn: libraryDeleteFolder_ },
-    'library.upload': { write: true, fn: libraryUpload_ },
+    'library.upload': { fn: libraryUpload_ }, // 自己处理排队
     'library.addLink': { write: true, fn: libraryAddLink_ },
     'library.download': { fn: libraryDownload_ },
     'library.delete': { write: true, fn: libraryDelete_ },
@@ -72,6 +72,7 @@ function routes_() {
     'files.update': { write: true, fn: filesUpdate_ },
     'files.delete': { write: true, fn: filesDelete_ },
     'files.announce': { write: true, fn: filesAnnounce_ },
+    'drive.sync': { fn: driveSync_ },         // 背景整理 Drive 文件夹和「记录」表格
     'tasks.save': { write: true, fn: tasksSave_ },
     'tasks.delete': { write: true, fn: tasksDelete_ },
     'sections.save': { write: true, fn: sectionsSave_ },
@@ -110,8 +111,9 @@ function withLock_(fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) throw err_('系统忙碌中，请几秒后再试', 503);
   try {
+    Db.begin(); // 排到队才读资料，读到的一定是最新的
     return fn();
   } finally {
-    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } // 真的写进资料表了，才轮到下一个人
+    try { SpreadsheetApp.flush(); Db.publish(); } finally { lock.releaseLock(); } // 真的写进资料表了，才轮到下一个人
   }
 }

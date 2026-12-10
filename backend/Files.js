@@ -74,27 +74,6 @@ function isPhoto_(f) {
   return f.kind === 'file' && /^image\//.test(f.mimeType);
 }
 
-/** 这个项目在 Drive 的文件夹（第一次上传时自动建） */
-function driveFolderOf_(p) {
-  if (p.driveFolderId) {
-    try {
-      const d = DriveApp.getFolderById(p.driveFolderId);
-      if (!d.isTrashed()) return d;
-    } catch (e) { /* 被删了：重建一个 */ }
-  }
-  const made = DriveApp.getFolderById(prop_('FILES_FOLDER_ID')).createFolder('项目 - ' + p.title);
-  return withLock_(function () {
-    Db.forget('Projects');
-    const now = liveProject_(p.id);
-    if (now.driveFolderId && now.driveFolderId !== p.driveFolderId) { // 别人刚好也建了
-      made.setTrashed(true);
-      return DriveApp.getFolderById(now.driveFolderId);
-    }
-    Db.update('Projects', now, { driveFolderId: made.getId() });
-    return made;
-  });
-}
-
 function filesUpload_(req, me) {
   const p = uploadProject_(req.projectId, me);
   const parentId = parentOf_(p, req.parentId);
@@ -103,12 +82,14 @@ function filesUpload_(req, me) {
   const bytes = Utilities.base64Decode(String(req.data));
   if (bytes.length > APP.MAX_UPLOAD_MB * 1024 * 1024) throw err_('文件超过 ' + APP.MAX_UPLOAD_MB + ' MB，请放到 Drive 后用「贴链接」');
   const blob = Utilities.newBlob(bytes, text_(req.mimeType, 120) || 'application/octet-stream', name);
-  const file = driveFolderOf_(p).createFile(blob);
+  const inner = parentId ? liveFile_(parentId).driveFileId : '';
+  const put = driveStore_(blob, parentId ? (inner ? [inner] : []) : [p.driveFolderId]);
   const thumb = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+\/=]+$/.test(String(req.thumb || '')) && req.thumb.length <= THUMB_MAX ? req.thumb : '';
   return withLock_(function () {
     const row = Db.insert('ProjectFiles', {
-      id: uid_(), projectId: p.id, parentId: parentId, kind: 'file', name: name, driveFileId: file.getId(),
+      id: uid_(), projectId: p.id, parentId: parentId, kind: 'file', name: name, driveFileId: put.id,
       mimeType: blob.getContentType(), size: bytes.length, url: '', uploadedBy: me.id, createdAt: now_(), updatedAt: now_(), deleted: '',
+      place: put.place,
     });
     if (thumb) Db.insert('ProjectThumbs', { projectId: p.id, id: row.id, data: thumb });
     audit_(me, 'files.upload', p.title + ' / ' + name);

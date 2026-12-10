@@ -73,9 +73,7 @@ function reminderFor_(user, today) {
 
 /** 每天一次（dailyJobs 呼叫）。旧的、还没读的提醒会先拿掉，铃铛里永远只有最新一条 */
 function dailyReminders_() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) return;
-  try {
+  withLock_(function () {
     const today = today_();
     const props = PropertiesService.getScriptProperties();
     if (props.getProperty('REMINDER_LAST') === today) return; // 同一天不重复
@@ -85,9 +83,7 @@ function dailyReminders_() {
       const r = reminderFor_(u, today);
       if (r) notify_([u.id], null, 'reminder', r.text, r.link);
     });
-  } finally {
-    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
-  }
+  });
 }
 
 /* ---------------- 每周摘要（email） ---------------- */

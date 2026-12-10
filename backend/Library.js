@@ -85,17 +85,18 @@ function libraryUpload_(req, me) {
   if (!req.data) throw err_('没有收到文件内容');
   const bytes = Utilities.base64Decode(String(req.data));
   if (bytes.length > APP.MAX_UPLOAD_MB * 1024 * 1024) throw err_('文件超过 ' + APP.MAX_UPLOAD_MB + ' MB，请放到 Drive 后用「贴链接」');
-  const folderId = prop_('FILES_FOLDER_ID');
   const blob = Utilities.newBlob(bytes, text_(req.mimeType, 120) || 'application/octet-stream', fileName);
-  const file = DriveApp.getFolderById(folderId).createFile(blob);
-  const item = Db.insert('LibraryItems', {
-    id: uid_(), folderId: f.id, title: text_(req.title, 150) || fileName, description: text_(req.description, 1000),
-    driveFileId: file.getId(), fileName: fileName, mimeType: blob.getContentType(), size: bytes.length, url: '',
-    uploadedBy: me.id, createdAt: now_(), deleted: '',
+  const put = driveStore_(blob, [f.driveFolderId]);
+  return withLock_(function () {
+    const item = Db.insert('LibraryItems', {
+      id: uid_(), folderId: f.id, title: text_(req.title, 150) || fileName, description: text_(req.description, 1000),
+      driveFileId: put.id, fileName: fileName, mimeType: blob.getContentType(), size: bytes.length, url: '',
+      uploadedBy: me.id, createdAt: now_(), deleted: '', place: put.place,
+    });
+    announceItem_(f, item, me);
+    audit_(me, 'library.upload', f.name + ' / ' + fileName);
+    return pubItem_(item);
   });
-  announceItem_(f, item, me);
-  audit_(me, 'library.upload', f.name + ' / ' + fileName);
-  return pubItem_(item);
 }
 
 function libraryAddLink_(req, me) {

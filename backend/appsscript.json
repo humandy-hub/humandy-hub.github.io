@@ -2,7 +2,8 @@
   "timeZone": "Asia/Kuala_Lumpur",
   "dependencies": {
     "enabledAdvancedServices": [
-      { "userSymbol": "Calendar", "serviceId": "calendar", "version": "v3" }
+      { "userSymbol": "Calendar", "serviceId": "calendar", "version": "v3" },
+      { "userSymbol": "Sheets", "serviceId": "sheets", "version": "v4" }
     ]
   },
   "exceptionLogging": "STACKDRIVER",
