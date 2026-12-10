@@ -84,15 +84,20 @@ function gridRange() {
   return { start, end: addDays(start, 42) };
 }
 
+let loadSeq = 0;
 async function load() {
   const r = ui.tab === 'team' ? { start: todayStr(), end: addDays(todayStr(), 14) } : gridRange();
-  data = await call('calendar.data', { from: r.start, to: r.end });
+  const n = ++loadSeq;
+  const d = await call('calendar.data', { from: r.start, to: r.end });
+  if (n !== loadSeq) return null; // 已经再按到别的月份，用最新那次
+  data = d;
   return r;
 }
 
 async function render() {
   const view = $('#view');
   const [range, upcoming] = await Promise.all([load(), call('events.upcoming', { limit: 3 })]);
+  if (!range) return;
   const [y, m] = ui.month.split('-').map(Number);
   view.innerHTML = `
     <div class="cal-top">

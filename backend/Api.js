@@ -96,10 +96,13 @@ function routes_() {
 function route_(req) {
   const r = routes_()[req.action];
   if (!r) throw err_('未知的操作：' + req.action, 400);
-  const me = r.public ? null : auth_(req.token);
-  if (r.roles && r.roles.indexOf(me.role) < 0) throw err_('你没有权限做这件事', 403);
-  if (!r.write) return r.fn(req, me);
-  return withLock_(function () { return r.fn(req, me); });
+  const run = function () {
+    const me = r.public ? null : auth_(req.token);
+    if (r.roles && r.roles.indexOf(me.role) < 0) throw err_('你没有权限做这件事', 403);
+    return r.fn(req, me);
+  };
+  // 会改资料的：排到队才开始读资料，免得拿到的是别人改之前的旧资料
+  return r.write ? withLock_(run) : run();
 }
 
 /** 排队写入：同一时间只有一个人在写 */
@@ -109,6 +112,6 @@ function withLock_(fn) {
   try {
     return fn();
   } finally {
-    lock.releaseLock();
+    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); } // 真的写进资料表了，才轮到下一个人
   }
 }

@@ -36,8 +36,20 @@ export function isDemo() {
 
 let mockCall = null;
 
+/*
+ * 后台要一两秒才回。人已经换到别的页面了，旧页面要的资料就不再交出去，
+ * 不然旧页面会盖在新页面上面。背景动作（上传、下载、收藏、通知…）不受影响。
+ */
+let page = 0;
+export function newPage() { page++; }
+const ANYWHERE = /^(auth|notifications|profile|bookmarks|files)\.|\.(download|upload)$/;
+const READS = /^(search|bootstrap|access\.matrix)$|\.(list|get|data|items|folders|overview|upcoming)$/;
+const never = () => new Promise(() => {});
+
 export async function call(action, params = {}) {
   const body = { action, token: session.get()?.token, lang: LANG, ...params };
+  const from = page;
+  const left = () => page !== from && !ANYWHERE.test(action);
   let res;
   try {
     if (isDemo()) {
@@ -53,16 +65,22 @@ export async function call(action, params = {}) {
       res = await r.json();
     }
   } catch (e) {
-    throw new Error(t('连不上服务器，请检查网络后再试'));
+    if (left() && READS.test(action)) return never();
+    const err = new Error(t('连不上服务器，请检查网络后再试'));
+    err.server = true;
+    throw err;
   }
   if (!res.ok) {
     const e = new Error(tErr(res.error) || t('出错了'));
     e.code = res.code;
+    e.server = true;
     if (res.code === 401 && action !== 'auth.login') {
       session.clear();
       window.dispatchEvent(new Event('auth:expired'));
     }
+    if (left() && READS.test(action)) return never();
     throw e;
   }
+  if (left() && (READS.test(action) || !document.querySelector('.modal-backdrop'))) return never();
   return res.data;
 }

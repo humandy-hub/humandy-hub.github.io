@@ -23,10 +23,17 @@ function activeUsers_() {
 
 /** 从内容里找出 @名字。名字最长的先比对，避免「@Amy」误判成「@Am」 */
 function mentions_(body) {
-  const s = String(body || '');
-  return activeUsers_()
-    .filter(function (u) { return u.name && s.indexOf('@' + u.name) >= 0; })
-    .map(function (u) { return u.id; });
+  let s = String(body || '');
+  const out = [];
+  activeUsers_().filter(function (u) { return u.name; })
+    .sort(function (a, b) { return b.name.length - a.name.length || (a.name < b.name ? -1 : 1); })
+    .forEach(function (u, i, list) {
+      if (s.indexOf('@' + u.name) < 0) return;
+      out.push(u.id);
+      // 比对完就拿掉；同名的人要等最后一个比对完
+      if (!list[i + 1] || list[i + 1].name !== u.name) s = s.split('@' + u.name).join(' ');
+    });
+  return out;
 }
 
 function escapeHtml_(s) {

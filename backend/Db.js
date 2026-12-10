@@ -64,6 +64,13 @@ const Db = (function () {
     return out;
   }
 
+  /** 写进去的值变成跟 all() 读出来一样的样子（全部字串），回传的资料才跟资料表一致 */
+  function plain(name, obj) {
+    const out = Object.assign({}, obj);
+    SCHEMA[name].forEach(function (c) { out[c] = enc(obj[c]).replace(/^'/, ''); });
+    return out;
+  }
+
   function rowOf(name, obj) {
     return SCHEMA[name].map(function (c) { return enc(obj[c]); });
   }
@@ -72,7 +79,7 @@ const Db = (function () {
     const sh = writable(name);
     sh.getRange(sh.getLastRow() + 1, 1, 1, SCHEMA[name].length).setValues([rowOf(name, obj)]);
     delete cache[name];
-    return obj;
+    return plain(name, obj);
   }
 
   function insertMany(name, list) {
@@ -88,7 +95,7 @@ const Db = (function () {
     const merged = Object.assign({}, record, patch);
     writable(name).getRange(record._row, 1, 1, SCHEMA[name].length).setValues([rowOf(name, merged)]);
     delete cache[name];
-    return merged;
+    return plain(name, merged);
   }
 
   /** 真正删除整行（只用于登录凭证、通知这类可丢弃的资料） */

@@ -86,7 +86,7 @@ function dailyReminders_() {
       if (r) notify_([u.id], null, 'reminder', r.text, r.link);
     });
   } finally {
-    lock.releaseLock();
+    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
   }
 }
 

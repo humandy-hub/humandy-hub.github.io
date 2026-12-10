@@ -47,6 +47,12 @@ function eventsUpcoming_(req, me) {
     .map(pubEvent_);
 }
 
+/** 会议链接：少了 https:// 就自动补上（例如 zoom.us/j/123） */
+function webLink_(v) {
+  const s = text_(v, 1000);
+  return !s || /^https?:\/\//i.test(s) ? s : 'https://' + s.replace(/^\/+/, '');
+}
+
 function cleanEventInput_(req) {
   const type = EVENT_TYPES[req.type] ? req.type : 'meeting';
   const allDay = req.allDay === true;
@@ -63,7 +69,7 @@ function cleanEventInput_(req) {
   if (!attendees.length) throw err_('请至少选一个人');
   return {
     type: type, title: required_(text_(req.title, 150), '标题'), description: text_(req.description, 5000),
-    location: text_(req.location, 300), link: text_(req.link, 1000), start: start, end: end, allDay: allDay,
+    location: text_(req.location, 300), link: webLink_(req.link), start: start, end: end, allDay: allDay,
     attendees: attendees, pushToCalendar: req.pushToCalendar === true,
   };
 }
@@ -100,6 +106,9 @@ function eventsSave_(req, me) {
   try {
     if (ev.pushToCalendar) {
       const res = gcalResource_(ev, addMeet);
+      if (gcalId) { // 全天 ↔ 有时间互换时，要把旧的那种清掉，不然 Google 会拒绝
+        [res.start, res.end].forEach(function (x) { if (x.date) { x.dateTime = null; x.timeZone = null; } else x.date = null; });
+      }
       const opts = Object.assign({ conferenceDataVersion: addMeet ? 1 : 0 }, GCAL_QUIET);
       const g = gcalId ? Calendar.Events.patch(res, 'primary', gcalId, opts) : Calendar.Events.insert(res, 'primary', opts);
       gcalId = g.id;
@@ -122,12 +131,12 @@ function eventsSave_(req, me) {
   if (existing) {
     const before = pubEvent_(existing).attendees;
     saved = Db.update('Events', existing, data);
-    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 更新了' + label, '📅 ' + who + ' updated ' + labelEn), '/calendar?d=' + String(ev.start).slice(0, 10));
+    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 更新了' + label, '📅 ' + who + ' updated ' + labelEn), '/calendar?d=' + ymd_(ev.start));
     const removed = before.filter(function (id) { return ev.attendees.indexOf(id) < 0; });
     notify_(removed, me, 'event', bi_('📅 你已不在' + label + '的参加名单', '📅 You were removed from ' + labelEn), '/calendar');
   } else {
     saved = Db.insert('Events', Object.assign(data, { id: uid_(), createdBy: me.id, createdAt: now_(), deleted: '' }));
-    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 邀请你参加' + label, '📅 ' + who + ' invited you to ' + labelEn), '/calendar?d=' + String(ev.start).slice(0, 10));
+    notify_(ev.attendees, me, 'event', bi_('📅 ' + who + ' 邀请你参加' + label, '📅 ' + who + ' invited you to ' + labelEn), '/calendar?d=' + ymd_(ev.start));
   }
   audit_(me, existing ? 'events.update' : 'events.create', label);
   const out = pubEvent_(saved);

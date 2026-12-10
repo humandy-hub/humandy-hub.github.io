@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { LANG, savedLang, setLang, t } from './i18n.js';
-import { call, session, isDemo } from './api.js';
+import { call, session, isDemo, newPage } from './api.js';
 import { state, setBoot, ROLE_LABEL, isAdmin } from './store.js';
 import { $, esc, avatar, ago, toast, loading, errorView, modal, confirmBox } from './util.js';
 import * as discussion from './views/discussion.js';
@@ -119,6 +119,9 @@ window.addEventListener('auth:expired', () => {
   toast(t('登录已过期，请重新登录'), 'error');
   showLogin();
 });
+
+// 没有另外处理的失败（例如后台忙碌）：一律让人看得到原因，不要按了没反应
+window.addEventListener('unhandledrejection', (e) => { if (e.reason?.server && e.reason.code !== 401) toast(e.reason.message, 'error'); });
 
 /* ---------------- 登录 ---------------- */
 function showLogin() {
@@ -250,6 +253,7 @@ document.addEventListener('click', (e) => {
 });
 
 async function route() {
+  newPage();
   const { path, query } = parseHash();
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', path.startsWith(a.dataset.path) || (a.dataset.path === '/discussion' && path.startsWith('/post'))));
   const view = $('#view');

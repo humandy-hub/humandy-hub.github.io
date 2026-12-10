@@ -72,7 +72,7 @@ function setup() {
       body: '四句话记住就好：\n\n' +
         '💬 需要别人回复的 → 讨论区（Q&A / Sharing / Announcement）\n' +
         '📁 以后要找、要下载的 → 资料库（Handbooks、Meeting Minutes…）\n' +
-        '✅ 要有人负责、有阶段、有结论的 → 项目（第 2 版推出）\n' +
+        '✅ 要有人负责、有阶段、有结论的 → 项目\n' +
         '📅 有日期的 → 日历\n\n' +
         '在帖子或留言里打 @名字 可以提到同事，对方会收到通知。\n' +
         '有空没空请到「日历 → 填我的忙闲」登记，大家都看得到。',
@@ -98,8 +98,8 @@ function setup() {
 /** 每天凌晨 3 点自动执行 */
 function dailyJobs() {
   try { backup_(); } catch (e) { logError_('backup', e); }
-  try { cleanupSessions_(); } catch (e) { logError_('cleanupSessions', e); }
-  try { cleanupNotifications_(); } catch (e) { logError_('cleanupNotifications', e); }
+  try { withLock_(cleanupSessions_); } catch (e) { logError_('cleanupSessions', e); }
+  try { withLock_(cleanupNotifications_); } catch (e) { logError_('cleanupNotifications', e); }
   try { dailyReminders_(); } catch (e) { logError_('dailyReminders', e); }
   try { ensureDigestTrigger_(); } catch (e) { logError_('ensureDigestTrigger', e); }
 }

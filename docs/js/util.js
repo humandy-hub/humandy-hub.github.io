@@ -66,12 +66,14 @@ export function ago(iso) {
 /* ---------- 内容显示 ---------- */
 export function renderBody(text, users = []) {
   let h = esc(text);
-  h = h.replace(/(https?:\/\/[^\s<]+)/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-  const names = users.map((u) => u.name).filter(Boolean).sort((a, b) => b.length - a.length);
-  for (const n of names) {
-    const en = esc('@' + n);
-    h = h.split(en).join(`<span class="mention">${en}</span>`);
-  }
+  const names = users.map((u) => u.name).filter(Boolean).sort((a, b) => b.length - a.length).map((n) => esc('@' + n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // 网址遇到中文字、中文标点就停；最后面的句号、逗号、括号不算进去
+  const url = "https?:\\/\\/(?:(?!&quot;|&#39;|&lt;|&gt;)[^\\s<\\u3000-\\u303f\\u4e00-\\u9fff\\uff00-\\uffef])+";
+  h = h.replace(new RegExp([`(${url})`, ...(names.length ? [`(${names.join('|')})`] : [])].join('|'), 'g'), (m, u) => {
+    if (!u) return `<span class="mention">${m}</span>`;
+    const link = u.replace(/[.,:!?)\]]+$/, '');
+    return `<a href="${link}" target="_blank" rel="noopener">${link}</a>${u.slice(link.length)}`;
+  });
   return h.replace(/\n/g, '<br>');
 }
 
@@ -96,6 +98,7 @@ export function fileSize(n) {
 
 /* ---------- 提示、对话框 ---------- */
 export function toast(msg, type = 'ok') {
+  document.querySelectorAll('.toast').forEach((x) => x.remove()); // 一次只显示最新一条，不要叠在一起
   const el = document.createElement('div');
   el.className = `toast toast-${type}`;
   el.textContent = msg;
@@ -197,7 +200,7 @@ export function attachMentions(textarea, getUsers) {
 
   const query = () => {
     const before = textarea.value.slice(0, textarea.selectionStart);
-    const m = before.match(/(?:^|\s)@([^\s@]{0,20})$/);
+    const m = before.match(/(?:^|[^A-Za-z0-9._%+-])@([^\s@]{0,20})$/);
     return m ? m[1] : null;
   };
   const insert = (u) => {
