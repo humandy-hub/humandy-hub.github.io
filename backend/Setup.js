@@ -83,6 +83,7 @@ function setup() {
   // 每日自动工作
   const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'dailyJobs'; });
   if (!has) ScriptApp.newTrigger('dailyJobs').timeBased().everyDays(1).atHour(3).create();
+  ensureDigestTrigger_();
 
   const missing = [];
   if (!adminEmails_().length) missing.push('ADMIN_EMAILS（管理员 email，填在「项目设定 → 指令码属性」）');
@@ -99,6 +100,8 @@ function dailyJobs() {
   try { backup_(); } catch (e) { logError_('backup', e); }
   try { cleanupSessions_(); } catch (e) { logError_('cleanupSessions', e); }
   try { cleanupNotifications_(); } catch (e) { logError_('cleanupNotifications', e); }
+  try { dailyReminders_(); } catch (e) { logError_('dailyReminders', e); }
+  try { ensureDigestTrigger_(); } catch (e) { logError_('ensureDigestTrigger', e); }
 }
 
 function backup_() {

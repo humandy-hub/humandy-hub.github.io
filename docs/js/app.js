@@ -11,6 +11,8 @@ import * as admin from './views/admin.js';
 import * as access from './views/access.js';
 import * as projects from './views/projects.js';
 import * as sales from './views/sales.js';
+import * as inbox from './views/inbox.js';
+import * as search from './views/search.js';
 import { icon } from './icons.js';
 import { toggleTheme } from './theme.js';
 
@@ -29,7 +31,7 @@ const NAV = [
 const ROUTES = [
   [/^\/discussion$/, (m, q) => discussion.list(q)],
   [/^\/post\/(\w+)$/, (m) => discussion.detail(m[1])],
-  [/^\/library(?:\/(\w+))?$/, (m) => library.view(m[1])],
+  [/^\/library(?:\/(\w+))?$/, (m, q) => library.view(m[1], q)],
   [/^\/calendar$/, (m, q) => calendar.view(q)],
   [/^\/members$/, () => members.view()],
   [/^\/admin$/, () => admin.view()],
@@ -42,6 +44,8 @@ const ROUTES = [
   [/^\/projects\/s\/(\w+)$/, (m, q) => projects.section(m[1], q)],
   [/^\/projects\/p\/(\w+)$/, (m) => projects.detail(m[1])],
   [/^\/sales$/, (m, q) => sales.view(q)],
+  [/^\/inbox$/, (m, q) => inbox.view(q)],
+  [/^\/search$/, (m, q) => search.view(q)],
 ];
 
 function parseHash() {
@@ -200,6 +204,8 @@ function renderShell() {
           ${NAV.map((n) => `<a href="#${n.path}" data-path="${n.path}">${icon(n.icon, 17)}<span>${n.label}</span></a>`).join('')}
         </nav>
         <div class="top-actions">
+          <a class="icon-btn" href="#/search" aria-label="${t('搜索')}" title="${t('搜索')}">${icon('search', 20)}</a>
+          <a class="icon-btn" href="#/inbox" aria-label="${t('收件匣')}" title="${t('收件匣（提到我的、收藏、待确认公告）')}">${icon('inbox', 20)}</a>
           <button class="icon-btn theme-btn" id="theme-btn" aria-label="${t('切换日间 / 夜间外观')}" title="${t('切换日间 / 夜间外观')}">${icon('sun', 19, 'ic-sun')}${icon('moon', 19, 'ic-moon')}</button>
           <button class="icon-btn bell" id="bell" aria-label="${t('通知')}">${icon('bell', 20)}<span class="badge" id="badge" hidden></span></button>
           <button class="me-btn" id="me-btn" aria-label="${t('我的账号')}">${avatar(me, 32)}</button>

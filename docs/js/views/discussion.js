@@ -3,6 +3,7 @@ import { state, user, userName, canManage, isAdmin, TAGS } from '../store.js';
 import { $, esc, avatar, ago, fmt, renderBody, modal, confirmBox, toast, attachMentions } from '../util.js';
 import { upNextCard, startCountdowns } from './calendar.js';
 import { t } from '../i18n.js';
+import { saveBtn, bindSaveBtns } from '../bookmarks.js';
 
 const FILTERS = [['all', t('全部')], ['qa', 'Q&A'], ['sharing', 'Sharing'], ['announcement', 'Announcement']];
 
@@ -48,7 +49,7 @@ function postCard(p) {
   return `
     <a class="card post-card ${p.pinned ? 'pinned' : ''}" href="#/post/${p.id}">
       <div class="post-meta">${avatar(a, 34)}
-        <div><b>${esc(userName(p.authorId))}</b> <span class="muted">· ${ago(p.createdAt)}</span> ${tagChip(p.tag)} ${p.pinned ? `<span class="pin">${t('📌 置顶')}</span>` : ''}</div>
+        <div><b>${esc(userName(p.authorId))}</b> <span class="muted">· ${ago(p.createdAt)}</span> ${tagChip(p.tag)} ${p.pinned ? `<span class="pin">${t('📌 置顶')}</span>` : ''} ${p.needsRead ? `<span class="tag tag-todo">${t('待你确认')}</span>` : ''}</div>
       </div>
       <h3>${esc(p.title)}</h3>
       <p class="excerpt">${esc(p.body)}</p>
@@ -95,6 +96,16 @@ export function postForm(post) {
   });
 }
 
+/** 公告底下的「我已读」；管理员、Core 和发帖人还看得到谁没读 */
+function confirmBar(r) {
+  const names = (r.unread || []).map(userName).map(esc).join(t('、'));
+  return `
+    <div class="confirm-bar">
+      ${r.mine ? '' : `<button class="btn btn-primary" id="confirm-read">✓ ${t('我已读')}</button>`}
+      <span class="small muted">${t('{n} / {total} 人已确认', { n: r.count, total: r.total })}${names ? `<br>${t('还没确认：')}${names}` : ''}</span>
+    </div>`;
+}
+
 export async function detail(id) {
   const view = $('#view');
   const { post: p, comments } = await call('posts.get', { id });
@@ -109,7 +120,9 @@ export async function detail(id) {
         </div>
         <h1>${esc(p.title)}</h1>
         <div class="body">${renderBody(p.body, state.users)}</div>
+        ${p.reads ? confirmBar(p.reads) : ''}
         <div class="post-actions">
+          ${saveBtn('post', p.id)}
           ${canManage() ? `<button class="btn btn-ghost btn-sm" id="pin">${p.pinned ? t('取消置顶') : '📌 ' + t('置顶')}</button>` : ''}
           ${mine || isAdmin() ? `<button class="btn btn-ghost btn-sm" id="edit">${t('编辑')}</button><button class="btn btn-ghost btn-sm danger-text" id="del">${t('删除')}</button>` : ''}
         </div>
@@ -135,6 +148,15 @@ export async function detail(id) {
       </form>
     </div>`;
 
+  bindSaveBtns(view);
+  $('#confirm-read')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await call('posts.confirm', { id: p.id });
+      toast(t('已确认，谢谢'));
+      detail(p.id);
+    } catch (err) { toast(err.message, 'error'); detail(p.id); }
+  });
   const form = $('#cform');
   attachMentions(form.body, () => state.users);
   form.addEventListener('submit', async (e) => {

@@ -36,9 +36,10 @@ function editMe() {
       <label>${t('名字（同事打 @ 时用这个名字）')}<input name="name" maxlength="60" required value="${esc(me.name)}"></label>
       <label>${t('职位')}<input name="title" maxlength="80" value="${esc(me.title || '')}" placeholder="${t('例如：资深讲师')}"></label>
       <label>${t('擅长的课程 / 主题')}<input name="expertise" maxlength="300" value="${esc(me.expertise || '')}" placeholder="${t('例如：AI 行销、领导力、公开演讲')}"></label>
-      <p class="hint">${t('头像会自动使用你的 Google 头像。')}</p>`,
+      <p class="hint">${t('头像会自动使用你的 Google 头像。')}</p>
+      <label class="check"><input type="checkbox" name="digest" ${me.digest === false ? '' : 'checked'}> ${t('每周摘要 email（星期一早上一封，没事就不寄）')}</label>`,
     async onSubmit(form) {
-      const u = await call('profile.update', { name: form.name.value, title: form.title.value, expertise: form.expertise.value });
+      const u = await call('profile.update', { name: form.name.value, title: form.title.value, expertise: form.expertise.value, digest: form.digest.checked });
       Object.assign(state.me, u);
       const i = state.users.findIndex((x) => x.id === u.id);
       if (i >= 0) state.users[i] = { ...state.users[i], ...u };

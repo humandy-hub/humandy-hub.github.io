@@ -5,6 +5,7 @@ export const state = {
   me: null,
   users: [],
   unread: 0,
+  bookmarks: new Set(),
   app: { name: '', maxUploadMb: 25 },
 };
 
@@ -12,6 +13,7 @@ export function setBoot(d) {
   state.me = d.me;
   state.users = d.users;
   state.unread = d.unread;
+  state.bookmarks = new Set(d.bookmarks || []);
   state.app = d.app || state.app;
 }
 

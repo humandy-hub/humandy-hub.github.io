@@ -3,6 +3,7 @@ import { state, userName, canManage } from '../store.js';
 import { $, esc, ago, fileSize, modal, confirmBox, toast, fileToBase64, downloadBase64 } from '../util.js';
 import { t } from '../i18n.js';
 import { rank, levelName, LEVELS } from './access.js';
+import { saveBtn, bindSaveBtns } from '../bookmarks.js';
 
 function icon(item) {
   if (!item.isFile) return '🔗';
@@ -17,7 +18,7 @@ function icon(item) {
   return '📄';
 }
 
-export async function view(folderId) {
+export async function view(folderId, query) {
   const view = $('#view');
   const folders = await call('library.folders');
   const current = folders.find((f) => f.id === folderId) || folders[0];
@@ -52,7 +53,7 @@ export async function view(folderId) {
           </div>
           <div class="card lib-items">
             ${items.length ? items.map((i) => `
-              <div class="lib-item">
+              <div class="lib-item" data-item="${i.id}">
                 <span class="file-icon">${icon(i)}</span>
                 <div class="grow">
                   <b>${esc(i.title)}</b>
@@ -60,6 +61,7 @@ export async function view(folderId) {
                   <div class="muted small">${esc(userName(i.uploadedBy))} · ${ago(i.createdAt)}${i.isFile ? ' · ' + fileSize(i.size) : ''}</div>
                 </div>
                 <div class="item-actions">
+                  ${saveBtn('item', i.id, false)}
                   ${i.isFile ? `<button class="btn btn-ghost btn-sm" data-dl="${i.id}">${t('下载')}</button>` : `<a class="btn btn-ghost btn-sm" href="${esc(i.url)}" target="_blank" rel="noopener">${t('打开')}</a>`}
                   ${(i.uploadedBy === state.me.id && can('contribute')) || can('edit') ? `<button class="icon-btn small danger-text" data-del="${i.id}" title="${t('删除')}">🗑</button>` : ''}
                 </div>
@@ -67,6 +69,14 @@ export async function view(folderId) {
           </div>` : `<div class="empty">${t('还没有资料分类')}</div>`}
       </section>
     </div>`;
+
+  bindSaveBtns(view);
+  // 从搜索 / 收藏点进来：捲到那一份并标示出来
+  const target = query?.get('item') && view.querySelector(`[data-item="${CSS.escape(query.get('item'))}"]`);
+  if (target) {
+    target.classList.add('flash');
+    target.scrollIntoView({ block: 'center' });
+  }
 
   $('#new-folder')?.addEventListener('click', () => folderForm());
   $('#edit-folder')?.addEventListener('click', () => folderForm(current));

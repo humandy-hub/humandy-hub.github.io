@@ -58,6 +58,8 @@ function seed() {
     { id: 'a3', userId: 'u5', status: 'busy', part: 'pm', note: '下午见客户', start: addDays(t, 1), end: addDays(t, 1) },
   ];
   const notifications = [
+    { id: 'n2', userId: 'u1', type: 'mention', text: 'Ben 在项目「ABC 公司 AI 行销内训」提到了你', link: '/projects/p/pr1', read: false, createdAt: ago(20) },
+    { id: 'n3', userId: 'u1', type: 'reminder', text: '⏰ 明天有「每周例会」，2 个任务逾期', link: '/projects/mine', read: false, createdAt: ago(4) },
     { id: 'n1', userId: 'u2', type: 'mention', text: 'Ben 在帖子「下个月的企业内训，投影机要自己带吗？」提到了你', link: '/post/p1', read: false, createdAt: ago(5) },
   ];
   const st = (...n) => n.map(([id, name]) => ({ id, name }));
@@ -91,7 +93,7 @@ function seed() {
     sale('s4', y + '-08-14', 'XYZ 银行领导力工作坊（第一期）', 'XYZ Bank', 24000, [['u3', 10000], ['u1', 8000], ['u2', 4000]]),
     sale('s5', y + '-11-05', 'ABC 公司 AI 行销内训（订金）', 'ABC Sdn Bhd', 9000, [['u2', 5000], ['u3', 2000], ['u4', 1000]]),
   ];
-  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, access: [], sessions: {} };
+  return { users, posts: posts.map((p) => ({ updatedAt: p.createdAt, deleted: false, ...p })), comments, folders, items, events, availability, notifications, sections, projects, tasks, sales, access: [], bookmarks: [], postReads: [], sessions: {} };
 }
 
 function load() {
@@ -100,7 +102,7 @@ function load() {
   if (!db) db = seed();
   // 旧的演示资料没有新功能的资料，补上
   const fresh = seed();
-  for (const k of ['sections', 'projects', 'tasks', 'sales', 'access']) if (!db[k]) db[k] = fresh[k];
+  for (const k of ['sections', 'projects', 'tasks', 'sales', 'access', 'bookmarks', 'postReads']) if (!db[k]) db[k] = fresh[k];
   return db;
 }
 function save() {
@@ -140,6 +142,37 @@ const mentions = (s) => active().filter((u) => s.includes('@' + u.name)).map((u)
 const toMs = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(s + 'T00:00:00+08:00') : Date.parse(s));
 const evEnd = (e) => (e.allDay ? toMs(e.end) + 864e5 : toMs(e.end));
 
+/* 公告已读 / 收藏 / 搜索（规则和后台 Inbox.js 一样） */
+const hasRead = (p, u) => db.postReads.some((x) => x.postId === p.id && x.userId === u.id);
+const unreadAnn = (u) => db.posts.filter((p) => !p.deleted && p.tag === 'announcement' && p.authorId && p.authorId !== u.id && !hasRead(p, u) && Date.parse(p.createdAt) > Date.now() - 30 * 864e5)
+  .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+function readsOf(p, me) {
+  const aud = active().filter((u) => u.id !== p.authorId);
+  const out = { mine: p.authorId === me.id || hasRead(p, me), total: aud.length, count: aud.filter((u) => hasRead(p, u)).length };
+  if (canManage(me) || p.authorId === me.id) out.unread = aud.filter((u) => !hasRead(p, u)).map((u) => u.id);
+  return out;
+}
+function bookmarkTarget(kind, id, me) {
+  if (kind === 'post') {
+    const p = db.posts.find((x) => x.id === id && !x.deleted);
+    return p && { title: p.title, link: '/post/' + p.id, sub: p.tag, at: p.createdAt, authorId: p.authorId };
+  }
+  if (kind === 'project') {
+    const p = db.projects.find((x) => x.id === id && !x.deleted);
+    return p && !secOf(p).deleted && canSeeP(p, me) ? { title: p.title, link: '/projects/p/' + p.id, sub: secOf(p).name, at: p.createdAt, authorId: p.ownerId } : null;
+  }
+  const i = db.items.find((x) => x.id === id && !x.deleted);
+  const f = i && db.folders.find((x) => x.id === i.folderId && !x.deleted);
+  return f && atLeast(me, 'folder', f, 'view') ? { title: i.title, link: `/library/${f.id}?item=${i.id}`, sub: f.name, at: i.createdAt, authorId: i.uploadedBy } : null;
+}
+function snippet(body, words) {
+  const s = String(body || '').replace(/\s+/g, ' ').trim();
+  const at = Math.min(...words.map((w) => s.toLowerCase().indexOf(w)).filter((i) => i >= 0));
+  if (!Number.isFinite(at)) return s.slice(0, 120);
+  const from = Math.max(0, at - 40);
+  return (from ? '…' : '') + s.slice(from, from + 140) + (s.length > from + 140 ? '…' : '');
+}
+
 const handlers = {
   'auth.login': (r) => {
     const u = db.users.find((x) => x.id === r.demoUserId && x.status === 'active');
@@ -151,7 +184,7 @@ const handlers = {
   },
   'auth.logout': (r) => { delete db.sessions[r.token]; return true; },
   'auth.logoutAll': (r, me) => { Object.keys(db.sessions).forEach((k) => db.sessions[k].userId === me.id && delete db.sessions[k]); return true; },
-  bootstrap: (r, me) => ({ me, users: db.users, unread: db.notifications.filter((n) => n.userId === me.id && !n.read).length, app: { name: 'Demo', maxUploadMb: 2 } }),
+  bootstrap: (r, me) => ({ me, users: db.users, bookmarks: db.bookmarks.filter((b) => b.userId === me.id).map((b) => b.kind + ':' + b.refId), unread: db.notifications.filter((n) => n.userId === me.id && !n.read).length, app: { name: 'Demo', maxUploadMb: 2 } }),
   'users.add': (r, me) => {
     if (me.role !== 'admin') return fail('你没有权限做这件事', 403);
     const email = String(r.email || '').trim().toLowerCase();
@@ -175,16 +208,16 @@ const handlers = {
   'profile.update': (r, me) => {
     if (r.name === undefined) return Object.assign(db.users.find((u) => u.id === me.id), r.lang ? { lang: r.lang } : {});
     if (!String(r.name || '').trim()) return fail('请填写名字');
-    Object.assign(db.users.find((u) => u.id === me.id), { name: r.name.trim(), title: r.title, expertise: r.expertise });
+    Object.assign(db.users.find((u) => u.id === me.id), { name: r.name.trim(), title: r.title, expertise: r.expertise }, r.digest !== undefined ? { digest: r.digest } : {});
     return db.users.find((u) => u.id === me.id);
   },
 
-  'posts.list': (r) => db.posts.filter((p) => !p.deleted && (!r.tag || r.tag === 'all' || p.tag === r.tag))
-    .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : a.lastActivityAt < b.lastActivityAt ? 1 : -1)).map((p) => pubPost(p, false)),
-  'posts.get': (r) => {
+  'posts.list': (r, me) => db.posts.filter((p) => !p.deleted && (!r.tag || r.tag === 'all' || p.tag === r.tag))
+    .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : a.lastActivityAt < b.lastActivityAt ? 1 : -1)).map((p) => ({ ...pubPost(p, false), needsRead: unreadAnn(me).some((x) => x.id === p.id) })),
+  'posts.get': (r, me) => {
     const p = db.posts.find((x) => x.id === r.id && !x.deleted);
     if (!p) return fail('这篇帖子不存在或已删除', 404);
-    return { post: pubPost(p, true), comments: db.comments.filter((c) => c.parentId === p.id && !c.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)) };
+    return { post: { ...pubPost(p, true), ...(p.tag === 'announcement' && p.authorId ? { reads: readsOf(p, me) } : {}) }, comments: db.comments.filter((c) => c.parentId === p.id && !c.deleted).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)) };
   },
   'posts.create': (r, me) => {
     if (r.tag === 'announcement' && !canManage(me)) return fail('只有管理员和 Core 可以发公告', 403);
@@ -211,6 +244,12 @@ const handlers = {
   'posts.pin': (r, me) => {
     if (!canManage(me)) return fail('你没有权限做这件事', 403);
     db.posts.find((x) => x.id === r.id).pinned = !!r.pinned;
+    return true;
+  },
+  'posts.confirm': (r, me) => {
+    const p = db.posts.find((x) => x.id === r.id && !x.deleted);
+    if (!p) return fail('这篇帖子不存在或已删除', 404);
+    if (!hasRead(p, me)) db.postReads.push({ id: uid(), postId: p.id, userId: me.id, createdAt: now() });
     return true;
   },
   'comments.create': (r, me) => {
@@ -342,6 +381,52 @@ const handlers = {
     return true;
   },
 };
+
+Object.assign(handlers, {
+  'bookmarks.toggle': (r, me) => {
+    const i = db.bookmarks.findIndex((b) => b.userId === me.id && b.kind === r.kind && b.refId === r.refId);
+    if (i >= 0) { db.bookmarks.splice(i, 1); return { saved: false }; }
+    if (!bookmarkTarget(r.kind, r.refId, me)) return fail('找不到要收藏的内容', 404);
+    db.bookmarks.push({ id: uid(), userId: me.id, kind: r.kind, refId: r.refId, createdAt: now() });
+    return { saved: true };
+  },
+  'inbox.data': (r, me) => {
+    const byNew = (a, b) => (a.createdAt < b.createdAt ? 1 : -1);
+    return {
+      mentions: db.notifications.filter((n) => n.userId === me.id && n.type === 'mention').sort(byNew),
+      bookmarks: db.bookmarks.filter((b) => b.userId === me.id).sort(byNew).map((b) => {
+        const x = bookmarkTarget(b.kind, b.refId, me);
+        return x && { kind: b.kind, refId: b.refId, savedAt: b.createdAt, ...x };
+      }).filter(Boolean),
+      confirm: unreadAnn(me).map((p) => pubPost(p, false)),
+    };
+  },
+  search: (r, me) => {
+    const words = String(r.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return fail('请输入要找的字');
+    const found = { post: [], project: [], task: [], item: [], event: [] };
+    const add = (kind, title, body, o) => {
+      const tl = title.toLowerCase();
+      if (!words.every((w) => (tl + '\n' + (body || '').toLowerCase()).includes(w))) return;
+      found[kind].push({ kind, title, snippet: snippet(body, words), s: words.every((w) => tl.includes(w)) ? 2 : 1, ...o });
+    };
+    const cm = (type, id) => db.comments.filter((c) => c.parentType === type && c.parentId === id && !c.deleted).map((c) => c.body).join('\n');
+    db.posts.filter((p) => !p.deleted).forEach((p) => add('post', p.title, p.body + '\n' + cm('post', p.id), { id: p.id, link: '/post/' + p.id, sub: p.tag, by: p.authorId, at: p.lastActivityAt }));
+    const vis = db.projects.filter((p) => !p.deleted && !secOf(p)?.deleted && canSeeP(p, me));
+    vis.forEach((p) => add('project', p.title, [p.client, p.description, p.conclusion, cm('project', p.id)].filter(Boolean).join('\n'), { id: p.id, link: '/projects/p/' + p.id, sub: secOf(p).name, by: p.ownerId, at: p.updatedAt }));
+    db.tasks.filter((x) => !x.deleted).forEach((x) => {
+      const p = vis.find((y) => y.id === x.projectId);
+      if (p) add('task', x.title, x.notes, { id: x.id, link: '/projects/p/' + p.id, sub: p.title, by: x.assigneeId, at: x.updatedAt, done: x.status === 'done', dueDate: x.dueDate });
+    });
+    db.items.filter((i) => !i.deleted).forEach((i) => {
+      const f = db.folders.find((x) => x.id === i.folderId && !x.deleted);
+      if (f && atLeast(me, 'folder', f, 'view')) add('item', i.title, i.fileName + ' ' + (i.description || ''), { id: i.id, link: `/library/${f.id}?item=${i.id}`, sub: f.name, by: i.uploadedBy, at: i.createdAt });
+    });
+    db.events.filter((e) => !e.deleted).forEach((e) => add('event', e.title, e.location + ' ' + e.description, { id: e.id, link: '/calendar', sub: e.type, by: e.createdBy, at: e.start }));
+    for (const k of Object.keys(found)) found[k].sort((a, b) => b.s - a.s || (a.at < b.at ? 1 : -1)).splice(15);
+    return found;
+  },
+});
 
 /* ---------- 项目 ---------- */
 const liveSecs = () => db.sections.filter((x) => !x.deleted);

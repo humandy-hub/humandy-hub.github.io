@@ -20,7 +20,13 @@ function postsList_(req, me) {
     if (a.pinned !== b.pinned) return a.pinned === '1' ? -1 : 1;
     return a.lastActivityAt < b.lastActivityAt ? 1 : -1;
   });
-  return list.slice(0, 200).map(function (p) { return pubPost_(p, false); });
+  const needs = {};
+  unreadAnnouncements_(me).forEach(function (p) { needs[p.id] = true; });
+  return list.slice(0, 200).map(function (p) {
+    const o = pubPost_(p, false);
+    if (needs[p.id]) o.needsRead = true;
+    return o;
+  });
 }
 
 function postsGet_(req, me) {
@@ -30,7 +36,9 @@ function postsGet_(req, me) {
     .filter(function (c) { return c.parentType === 'post' && c.parentId === p.id; })
     .sort(function (a, b) { return a.createdAt < b.createdAt ? -1 : 1; })
     .map(pubComment_);
-  return { post: pubPost_(p, true), comments: comments };
+  const post = pubPost_(p, true);
+  if (p.tag === 'announcement' && p.authorId) post.reads = postReads_(p, me);
+  return { post: post, comments: comments };
 }
 
 function postsCreate_(req, me) {

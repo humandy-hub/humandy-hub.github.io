@@ -40,6 +40,7 @@ function routes_() {
     'posts.update': { write: true, fn: postsUpdate_ },
     'posts.delete': { write: true, fn: postsDelete_ },
     'posts.pin': { roles: MANAGE, write: true, fn: postsPin_ },
+    'posts.confirm': { write: true, fn: postsConfirm_ },
     'comments.create': { write: true, fn: commentsCreate_ },
     'comments.delete': { write: true, fn: commentsDelete_ },
 
@@ -74,6 +75,10 @@ function routes_() {
     'sales.list': { fn: salesList_ },
     'sales.save': { roles: ['admin'], write: true, fn: salesSave_ },
     'sales.delete': { roles: ['admin'], write: true, fn: salesDelete_ },
+
+    'search': { fn: search_ },
+    'inbox.data': { fn: inboxData_ },
+    'bookmarks.toggle': { write: true, fn: bookmarksToggle_ },
 
     'notifications.list': { fn: notificationsList_ },
     'notifications.read': { write: true, fn: notificationsRead_ },

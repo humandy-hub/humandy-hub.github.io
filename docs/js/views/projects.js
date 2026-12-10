@@ -4,6 +4,7 @@ import { $, esc, avatar, fmt, todayStr, addDays, renderBody, modal, confirmBox, 
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { rank } from './access.js';
+import { saveBtn, bindSaveBtns } from '../bookmarks.js';
 
 /* 项目管理：概览 / 我的任务 / 全部任务 / 各分类看板 / 项目详情 / 管理分类 */
 
@@ -361,7 +362,7 @@ export async function detail(id) {
   $('#view').innerHTML = shell('s:' + s.id, `
     <a class="back" href="#/projects/s/${s.id}">${icon('arrowLeft', 15)} ${esc(s.name)}</a>
     <div class="page-head"><div>${p.client ? `<div class="eyebrow">${esc(p.client)}</div>` : ''}<h1>${esc(p.title)}</h1></div>
-      <div class="head-actions">${p.canEdit ? `<button class="btn btn-ghost btn-sm" id="p-edit">${icon('edit', 15)} ${t('编辑')}</button>` : ''}
+      <div class="head-actions">${saveBtn('project', p.id)}${p.canEdit ? `<button class="btn btn-ghost btn-sm" id="p-edit">${icon('edit', 15)} ${t('编辑')}</button>` : ''}
         ${p.canDelete ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del">${icon('trash', 15)}</button>` : ''}</div></div>
     <div class="stage-track">${s.stages.map((st, i) => {
       const idx = s.stages.findIndex((x) => x.id === p.stage);
@@ -409,6 +410,7 @@ export async function detail(id) {
   bindShell(s.id);
   const v = $('#view');
   const again = () => detail(id);
+  bindSaveBtns(v);
   $('#p-edit')?.addEventListener('click', () => projectForm(p));
   $('#p-del')?.addEventListener('click', async () => {
     if (!(await confirmBox(t('删除项目「{title}」？里面的任务也会一起隐藏。', { title: p.title }), t('删除')))) return;

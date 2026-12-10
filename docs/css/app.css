@@ -622,3 +622,36 @@ textarea { resize: vertical; }
 .access-table .who { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
 .full-access { font-size: 12px; color: var(--gold-ink); background: var(--gold-soft); padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
 .kcard.locked { cursor: default; }
+
+/* ---------- 收件匣 / 搜索 / 收藏 / 公告确认 ---------- */
+.rows { padding: 4px 0; overflow: hidden; }
+.row-line { display: flex; align-items: center; border-bottom: 1px solid var(--line-soft); padding-right: 10px; }
+.row-line:last-child { border-bottom: 0; }
+.row-line.unread { background: var(--gold-soft); }
+.row-main { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 13px 8px 13px 18px; color: var(--text); }
+.row-main:hover { background: var(--hover); color: var(--text); }
+.row-main .grow { display: grid; gap: 3px; }
+.row-main b { font-weight: 600; overflow-wrap: anywhere; }
+.row-ic { color: var(--muted); padding-top: 1px; }
+.row-snip { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+mark { background: var(--gold-soft); color: var(--gold-ink); border-radius: 3px; padding: 0 1px; }
+button.chip { cursor: pointer; font-family: inherit; }
+.chip-n { font-size: 11px; font-weight: 600; margin-left: 4px; opacity: .75; }
+.search-big { min-width: 0; margin-bottom: 4px; }
+.search-big input { padding: 12px 14px 12px 40px; font-size: 16px; }
+.search-big .ic { left: 13px; }
+.search-hint { margin: 14px 2px; }
+.ic-solid path { fill: currentColor; }
+.save-btn.saved { color: var(--gold-ink); }
+.tag-todo { background: var(--gold-soft); color: var(--gold-ink); }
+.confirm-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 20px; padding: 14px 16px; background: var(--gold-soft); border-radius: 10px; }
+.lib-item.flash { background: var(--gold-soft); }
+.top-actions a.icon-btn:hover { color: var(--text); }
+@media (max-width: 640px) {
+  .top-actions { gap: 0; }
+  /* 手机：选单自己一整行，六个图示都看得到 */
+  .topbar-inner { gap: 0 8px; flex-wrap: wrap; height: auto; padding-top: 8px; }
+  .tabs { order: 3; width: 100%; height: 44px; justify-content: space-between; }
+  .tabs a { padding: 0 13px; }
+  .dropdown { top: 104px; }
+}

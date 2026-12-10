@@ -38,7 +38,7 @@ const AVAIL_STATUS = { off: '请假', teaching: '外出上课', busy: '忙碌', 
 
 /** 数据库分页与栏位。新增栏位只能加在最后面。 */
 const SCHEMA = {
-  Users: ['id', 'email', 'name', 'role', 'status', 'title', 'expertise', 'avatar', 'createdAt', 'updatedAt', 'lang'],
+  Users: ['id', 'email', 'name', 'role', 'status', 'title', 'expertise', 'avatar', 'createdAt', 'updatedAt', 'lang', 'digest'],
   Sessions: ['tokenHash', 'userId', 'expiresAt', 'createdAt', 'device'],
   Posts: ['id', 'authorId', 'tag', 'title', 'body', 'pinned', 'createdAt', 'updatedAt', 'lastActivityAt', 'commentCount', 'deleted'],
   Comments: ['id', 'parentType', 'parentId', 'authorId', 'body', 'createdAt', 'deleted'],
@@ -52,6 +52,8 @@ const SCHEMA = {
   Projects: ['id', 'sectionId', 'title', 'description', 'stage', 'ownerId', 'members', 'client', 'dueDate', 'conclusion', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   Tasks: ['id', 'projectId', 'title', 'notes', 'assigneeId', 'dueDate', 'status', 'createdBy', 'createdAt', 'updatedAt', 'completedAt', 'deleted'],
   SalesRecords: ['id', 'date', 'project', 'client', 'amount', 'shares', 'notes', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
+  Bookmarks: ['id', 'userId', 'kind', 'refId', 'createdAt'],
+  PostReads: ['id', 'postId', 'userId', 'createdAt'],
   AuditLog: ['at', 'userId', 'action', 'detail'],
   ErrorLog: ['at', 'action', 'message', 'stack'],
 };

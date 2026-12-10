@@ -1,7 +1,7 @@
 function pubUser_(u) {
   return {
     id: u.id, email: u.email, name: u.name || u.email.split('@')[0], role: u.role, status: u.status,
-    title: u.title, expertise: u.expertise, avatar: u.avatar, lang: u.lang || '',
+    title: u.title, expertise: u.expertise, avatar: u.avatar, lang: u.lang || '', digest: u.digest !== 'off',
   };
 }
 
@@ -11,6 +11,7 @@ function bootstrap_(req, me) {
     me: pubUser_(me),
     users: Db.all('Users').map(pubUser_),
     unread: unread,
+    bookmarks: bookmarkKeys_(me),
     app: { name: SETTINGS.APP_NAME, maxUploadMb: APP.MAX_UPLOAD_MB },
   };
 }
@@ -56,5 +57,6 @@ function profileUpdate_(req, me) {
   if (req.title !== undefined) patch.title = text_(req.title, 80);
   if (req.expertise !== undefined) patch.expertise = text_(req.expertise, 300);
   if (req.lang === 'zh' || req.lang === 'en') patch.lang = req.lang;
+  if (req.digest !== undefined) patch.digest = req.digest === false ? 'off' : '';
   return pubUser_(Db.update('Users', me, patch));
 }
