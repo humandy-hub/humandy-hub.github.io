@@ -1,7 +1,8 @@
 /**
  * 提醒和每周摘要。原则：安静，不烦人。
  *   - 每日提醒：只在站内铃铛，每人每天最多一条（几件事合成一句），没事就不发。不寄 email。
- *   - 每周摘要：星期一早上 8 点一封 email，没内容就不寄；每个人可以在「编辑我的资料」关掉。
+ *   - 每周摘要：星期一早上 8 点一封，是平台唯一会寄的 email。只写跟那个人有关的事
+ *     （他要参加的活动、他的任务、提到他的、他还没确认的公告），没有就不寄；可以在「编辑我的资料」关掉。
  */
 
 function today_() {
@@ -95,7 +96,7 @@ function wantsDigest_(u) {
   return u.digest !== 'off';
 }
 
-/** 摘要内容：[{ title, lines:[{text, link}] }]，没内容回传空阵列 */
+/** 摘要内容（只放跟这个人有关的）：[{ title, lines:[{text, link}] }]，没内容回传空阵列 */
 function digestFor_(user, today) {
   const en = user.lang === 'en';
   const L = function (zh, e) { return en ? e : zh; };
@@ -123,12 +124,10 @@ function digestFor_(user, today) {
   }), 5);
 
   const since = Date.now() - 7 * 864e5;
-  const folders = {};
-  Db.live('LibraryFolders').forEach(function (f) { if (atLeast_(user, 'folder', f, 'view')) folders[f.id] = f; });
-  push(L('资料库新增', 'New in the library'), Db.live('LibraryItems')
-    .filter(function (i) { return folders[i.folderId] && i.uploadedBy !== user.id && toMs_(i.createdAt) > since; })
+  push(L('提到我，还没看', 'Mentions you have not seen'), Db.all('Notifications')
+    .filter(function (n) { return n.userId === user.id && n.type === 'mention' && n.read !== '1' && toMs_(n.createdAt) > since; })
     .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; })
-    .map(function (i) { return { text: i.title + ' · ' + folders[i.folderId].name, link: '/library/' + i.folderId + '?item=' + i.id }; }), 8);
+    .map(function (n) { return { text: en && n.textEn ? n.textEn : n.text, link: n.link }; }), 5);
 
   return out;
 }

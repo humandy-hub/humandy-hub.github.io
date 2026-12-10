@@ -1,6 +1,6 @@
-/** 站内通知 + 少量 email。只有 @提到、公告这类重要的事才寄 email，省下免费 Gmail 每天的寄信额度。 */
+/** 站内通知（铃铛）。这里不寄 email：整个平台只有星期一的每周摘要会寄（见 Digest）。 */
 
-/** 中英两种版本的文字：{ zh, en }。站内通知和 email 会按每个人选的介面语言显示。 */
+/** 中英两种版本的文字：{ zh, en }。站内通知会按每个人选的介面语言显示。 */
 function bi_(zh, en) { return { zh: zh, en: en }; }
 function zhOf_(t) { return t && typeof t === 'object' ? t.zh : String(t || ''); }
 function enOf_(t) { return t && typeof t === 'object' ? t.en : String(t || ''); }
@@ -27,39 +27,6 @@ function mentions_(body) {
   return activeUsers_()
     .filter(function (u) { return u.name && s.indexOf('@' + u.name) >= 0; })
     .map(function (u) { return u.id; });
-}
-
-/** 寄 email：按收件人选的语言分成中文、英文两封（都用 bcc，不会互相看到 email） */
-function emailUsers_(userIds, subject, bodyText, link) {
-  try {
-    const users = activeUsers_().filter(function (u) { return userIds.indexOf(u.id) >= 0; });
-    if (!users.length) return false;
-    if (MailApp.getRemainingDailyQuota() - users.length < APP.EMAIL_RESERVE) return false;
-    const url = siteLink_(link);
-    let sent = false;
-    ['zh', 'en'].forEach(function (lang) {
-      const emails = users.filter(function (u) { return (u.lang === 'en' ? 'en' : 'zh') === lang; }).map(function (u) { return u.email; });
-      if (!emails.length) return;
-      const en = lang === 'en';
-      const body = en ? enOf_(bodyText) : zhOf_(bodyText);
-      const html = '<div style="font-family:sans-serif;font-size:14px;line-height:1.6">' +
-        '<p>' + escapeHtml_(body).replace(/\n/g, '<br>') + '</p>' +
-        (url ? '<p><a href="' + url + '">' + (en ? 'Open the platform' : '打开平台查看') + '</a></p>' : '') +
-        '<p style="color:#888;font-size:12px">— ' + escapeHtml_(SETTINGS.APP_NAME) + (en ? ' · automatic team notification' : ' 团队平台自动通知') + '</p></div>';
-      MailApp.sendEmail({
-        to: Session.getEffectiveUser().getEmail(),
-        bcc: emails.join(','),
-        subject: '[' + SETTINGS.APP_NAME + '] ' + (en ? enOf_(subject) : zhOf_(subject)),
-        htmlBody: html,
-        name: SETTINGS.APP_NAME,
-      });
-      sent = true;
-    });
-    return sent;
-  } catch (e) {
-    logError_('email', e);
-    return false;
-  }
 }
 
 function escapeHtml_(s) {

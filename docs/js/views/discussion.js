@@ -74,7 +74,7 @@ export function postForm(post) {
     onMount(form) {
       attachMentions(form.body, () => state.users);
       const hint = () => {
-        const h = { qa: t('提问：有人回答后可以继续追问。'), sharing: t('分享心得、文章、好用的工具。'), announcement: t('公告：会通知所有人，并寄 email。') };
+        const h = { qa: t('提问：有人回答后可以继续追问。'), sharing: t('分享心得、文章、好用的工具。'), announcement: t('公告：会通知所有人（铃铛），不另外寄 email。') };
         $('#tag-hint', form).textContent = h[form.tag.value] || '';
       };
       form.tag.addEventListener('change', hint);

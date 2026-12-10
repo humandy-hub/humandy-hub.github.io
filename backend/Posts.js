@@ -55,13 +55,9 @@ function postsCreate_(req, me) {
   const who = me.name || me.email;
   if (tag === 'announcement') {
     const all = activeUsers_().map(function (u) { return u.id; });
-    const ids = notify_(all, me, 'announcement', bi_('📢 ' + who + ' 发了公告：' + title, '📢 ' + who + ' posted an announcement: ' + title), link);
-    emailUsers_(ids, bi_('公告：' + title, 'Announcement: ' + title),
-      bi_(who + ' 发了公告：\n\n' + title + '\n\n' + body.slice(0, 1500), who + ' posted an announcement:\n\n' + title + '\n\n' + body.slice(0, 1500)), link);
+    notify_(all, me, 'announcement', bi_('📢 ' + who + ' 发了公告：' + title, '📢 ' + who + ' posted an announcement: ' + title), link);
   } else {
-    const ids = notify_(mentions_(title + ' ' + body), me, 'mention', bi_(who + ' 在帖子「' + title + '」提到了你', who + ' mentioned you in "' + title + '"'), link);
-    emailUsers_(ids, bi_(who + ' 提到了你', who + ' mentioned you'),
-      bi_(who + ' 在帖子「' + title + '」提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in "' + title + '":\n\n' + body.slice(0, 1000)), link);
+    notify_(mentions_(title + ' ' + body), me, 'mention', bi_(who + ' 在帖子「' + title + '」提到了你', who + ' mentioned you in "' + title + '"'), link);
   }
   return pubPost_(p, true);
 }
@@ -108,9 +104,7 @@ function commentsCreate_(req, me) {
   const who = me.name || me.email;
   const link = '/post/' + p.id;
   const mentioned = mentions_(body);
-  const mailed = notify_(mentioned, me, 'mention', bi_(who + ' 在「' + p.title + '」的留言提到了你', who + ' mentioned you in a comment on "' + p.title + '"'), link);
-  emailUsers_(mailed, bi_(who + ' 提到了你', who + ' mentioned you'),
-    bi_(who + ' 在「' + p.title + '」留言提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in a comment on "' + p.title + '":\n\n' + body.slice(0, 1000)), link);
+  notify_(mentioned, me, 'mention', bi_(who + ' 在「' + p.title + '」的留言提到了你', who + ' mentioned you in a comment on "' + p.title + '"'), link);
   // 通知帖子作者和之前留过言的人（被 @ 的人已经通知过，不重复）
   const followers = [p.authorId].concat(Db.live('Comments')
     .filter(function (x) { return x.parentType === 'post' && x.parentId === p.id; })
@@ -132,7 +126,7 @@ function commentsDelete_(req, me) {
   return true;
 }
 
-/** 项目里的留言：通知被 @ 的人（加 email），以及项目负责人和参与成员 */
+/** 项目里的留言：通知被 @ 的人，以及项目负责人和参与成员 */
 function projectCommentCreate_(req, me) {
   const p = liveProject_(req.parentId);
   if (!canSeeProject_(p, me)) throw err_('你没有权限看这个项目', 403);
@@ -141,9 +135,7 @@ function projectCommentCreate_(req, me) {
   const who = me.name || me.email;
   const link = '/projects/p/' + p.id;
   const mentioned = mentions_(body);
-  const mailed = notify_(mentioned, me, 'mention', bi_(who + ' 在项目「' + p.title + '」提到了你', who + ' mentioned you in the project "' + p.title + '"'), link);
-  emailUsers_(mailed, bi_(who + ' 提到了你', who + ' mentioned you'),
-    bi_(who + ' 在项目「' + p.title + '」提到了你：\n\n' + body.slice(0, 1000), who + ' mentioned you in the project "' + p.title + '":\n\n' + body.slice(0, 1000)), link);
+  notify_(mentioned, me, 'mention', bi_(who + ' 在项目「' + p.title + '」提到了你', who + ' mentioned you in the project "' + p.title + '"'), link);
   const followers = jsonList_(p.members).concat([p.ownerId]).filter(function (id) { return mentioned.indexOf(id) < 0; });
   notify_(followers, me, 'comment', bi_(who + ' 在项目「' + p.title + '」留言', who + ' commented on the project "' + p.title + '"'), link);
   return pubComment_(c);

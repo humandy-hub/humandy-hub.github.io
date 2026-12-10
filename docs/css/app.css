@@ -484,6 +484,13 @@ textarea { resize: vertical; }
 .modal-body fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 14px; display: grid; gap: 8px; margin: 0; }
 .modal-body legend { font-size: 12.5px; font-weight: 500; padding: 0 4px; color: var(--ink-2); }
 .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 4px; }
+.pick-bar { display: flex; align-items: center; gap: 14px; }
+.pick-bar .muted { margin-right: auto; }
+.who-pick p { margin: 0; }
+.busy-tag { display: block; color: var(--warn); font-size: 11px; line-height: 1.2; }
+.busy-tag:empty { display: none; }
+.cal-nav .cal-scope { margin: 0 0 0 auto; }
+.cal-scope button { white-space: nowrap; }
 .people .person { background: var(--bg); border-radius: 8px; padding: 5px 8px; display: flex; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .conflicts { font-size: 12.5px; padding: 9px 12px; border-radius: 8px; }
@@ -551,6 +558,9 @@ textarea { resize: vertical; }
   .aways small { display: none; }
   .row2, .task-add { grid-template-columns: 1fr; }
   .cal-nav h2 { font-size: 21px; min-width: 0; }
+  .cal-nav { flex-wrap: wrap; }
+  .cal-nav .cal-scope { margin: 2px 0 0; width: 100%; }
+  .cal-scope button { flex: 1; }
   .post-meta .post-tags { margin-left: 0; }
   .modal-backdrop { padding: 0; align-items: flex-end; }
   .modal { border-radius: 16px 16px 0 0; max-height: 92vh; overflow-y: auto; }

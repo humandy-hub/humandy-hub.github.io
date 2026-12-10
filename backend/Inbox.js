@@ -154,7 +154,7 @@ function search_(req, me) {
 
   Db.live('Events').forEach(function (e) {
     const s = hit(e.title, e.location + '\n' + e.description);
-    if (s) add('event', s, { id: e.id, title: e.title, snippet: snippet_(e.description, words), link: '/calendar', sub: e.type, by: e.createdBy, at: e.start });
+    if (s) add('event', s, { id: e.id, title: e.title, snippet: snippet_(e.description, words), link: '/calendar?d=' + ymd_(e.start) + '&all=1', sub: e.type, by: e.createdBy, at: e.start });
   });
 
   const out = {};

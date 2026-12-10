@@ -2,7 +2,7 @@
  * 演示模式：在浏览器里模拟后台，让大家在接上 Google 之前先看看界面。
  * 资料只存在这台电脑的浏览器（localStorage），不会连到任何服务器。
  */
-import { todayStr, addDays, toIso } from './util.js';
+import { todayStr, addDays, toIso, ymd } from './util.js';
 
 const KEY = 'ht_demo_db_v1';
 let db = null;
@@ -340,11 +340,12 @@ const handlers = {
       availability: db.availability.filter((a) => !a.deleted && toMs(a.start) < to && toMs(a.end) + 864e5 > from),
     };
   },
-  'events.upcoming': (r) => db.events.filter((e) => !e.deleted && evEnd(e) > Date.now()).sort((a, b) => toMs(a.start) - toMs(b.start)).slice(0, r.limit || 5),
+  'events.upcoming': (r, me) => db.events.filter((e) => !e.deleted && evEnd(e) > Date.now() && e.attendees.includes(me.id)).sort((a, b) => toMs(a.start) - toMs(b.start)).slice(0, r.limit || 5),
   'events.save': (r, me) => {
     if (!canManage(me)) return fail('你没有权限做这件事', 403);
     if (!String(r.title || '').trim()) return fail('请填写标题');
     const attendees = r.attendees === 'all' ? active().map((u) => u.id) : r.attendees;
+    if (!attendees?.length) return fail('请至少选一个人');
     let e = db.events.find((x) => x.id === r.id);
     const isNew = !e;
     if (!e) db.events.push((e = { id: uid(), createdBy: me.id }));
@@ -422,7 +423,7 @@ Object.assign(handlers, {
       const f = db.folders.find((x) => x.id === i.folderId && !x.deleted);
       if (f && atLeast(me, 'folder', f, 'view')) add('item', i.title, i.fileName + ' ' + (i.description || ''), { id: i.id, link: `/library/${f.id}?item=${i.id}`, sub: f.name, by: i.uploadedBy, at: i.createdAt });
     });
-    db.events.filter((e) => !e.deleted).forEach((e) => add('event', e.title, e.location + ' ' + e.description, { id: e.id, link: '/calendar', sub: e.type, by: e.createdBy, at: e.start }));
+    db.events.filter((e) => !e.deleted).forEach((e) => add('event', e.title, e.location + ' ' + e.description, { id: e.id, link: '/calendar?d=' + ymd(e.start) + '&all=1', sub: e.type, by: e.createdBy, at: e.start }));
     for (const k of Object.keys(found)) found[k].sort((a, b) => b.s - a.s || (a.at < b.at ? 1 : -1)).splice(15);
     return found;
   },

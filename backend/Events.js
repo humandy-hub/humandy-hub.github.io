@@ -2,8 +2,11 @@
  * 日历（单向推送）：
  * - 平台绝不读取任何人的个人 Google 日历。
  * - 忙闲只存在平台上，给同事看。
- * - 管理员 / Core 建的活动，开了「推送到 Google 日历」才会用公司账号发邀请给选中的人。
+ * - 管理员 / Core 建的活动只加到「选中的人」的日历；开了「同时放进 Google 日历」才会推送，
+ *   而且不寄邀请 / 更新 / 取消 email（sendUpdates: 'none'），平台的 email 只有每周摘要。
  */
+const GCAL_QUIET = { sendUpdates: 'none' };
+
 function pubEvent_(e) {
   let attendees = [];
   try { attendees = JSON.parse(e.attendees || '[]'); } catch (x) { attendees = []; }
@@ -34,10 +37,11 @@ function calendarData_(req, me) {
   return { events: events, availability: availability };
 }
 
+/** 接下来的活动：只列跟自己有关的 */
 function eventsUpcoming_(req, me) {
   const now = Date.now();
   return Db.live('Events')
-    .filter(function (e) { return eventEndMs_(e) > now; })
+    .filter(function (e) { return eventEndMs_(e) > now && jsonList_(e.attendees).indexOf(me.id) >= 0; })
     .sort(function (a, b) { return toMs_(a.start) - toMs_(b.start); })
     .slice(0, Math.min(Number(req.limit) || 5, 20))
     .map(pubEvent_);
@@ -56,6 +60,7 @@ function cleanEventInput_(req) {
   if (toMs_(end) < toMs_(start)) throw err_('结束时间不能早于开始时间');
   const valid = activeUsers_().map(function (u) { return u.id; });
   const attendees = req.attendees === 'all' ? valid : (Array.isArray(req.attendees) ? req.attendees.map(String).filter(function (id) { return valid.indexOf(id) >= 0; }) : []);
+  if (!attendees.length) throw err_('请至少选一个人');
   return {
     type: type, title: required_(text_(req.title, 150), '标题'), description: text_(req.description, 5000),
     location: text_(req.location, 300), link: text_(req.link, 1000), start: start, end: end, allDay: allDay,
@@ -95,13 +100,13 @@ function eventsSave_(req, me) {
   try {
     if (ev.pushToCalendar) {
       const res = gcalResource_(ev, addMeet);
-      const opts = { sendUpdates: 'all', conferenceDataVersion: addMeet ? 1 : 0 };
+      const opts = Object.assign({ conferenceDataVersion: addMeet ? 1 : 0 }, GCAL_QUIET);
       const g = gcalId ? Calendar.Events.patch(res, 'primary', gcalId, opts) : Calendar.Events.insert(res, 'primary', opts);
       gcalId = g.id;
       if (addMeet && g.hangoutLink) ev.link = g.hangoutLink;
     } else if (gcalId) {
       // 关掉推送：把之前推送的活动从大家的日历取消
-      Calendar.Events.remove('primary', gcalId, { sendUpdates: 'all' });
+      Calendar.Events.remove('primary', gcalId, GCAL_QUIET);
       gcalId = '';
     }
   } catch (e) {
@@ -134,7 +139,7 @@ function eventsDelete_(req, me) {
   const e = Db.byId('Events', req.id);
   if (!e || e.deleted === '1') throw err_('找不到这个活动', 404);
   if (e.gcalEventId) {
-    try { Calendar.Events.remove('primary', e.gcalEventId, { sendUpdates: 'all' }); } catch (x) { logError_('gcal.remove', x); }
+    try { Calendar.Events.remove('primary', e.gcalEventId, GCAL_QUIET); } catch (x) { logError_('gcal.remove', x); }
   }
   Db.update('Events', e, { deleted: true, updatedAt: now_() });
   const ev = pubEvent_(e);
