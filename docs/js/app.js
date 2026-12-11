@@ -254,6 +254,7 @@ document.addEventListener('click', (e) => {
 
 async function route() {
   newPage();
+  const np = $('#notif-panel'); if (np) np.hidden = true;
   const { path, query } = parseHash();
   document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', path.startsWith(a.dataset.path) || (a.dataset.path === '/discussion' && path.startsWith('/post'))));
   const view = $('#view');

@@ -255,7 +255,7 @@ const EN = {
 
   /* ---- 资料库 ---- */
   '＋ 分类': '＋ Folder',
-  '还没有分类': 'No folders yet',
+  '还没有分类': 'No sections yet',
   '所有成员都可以上传': 'Everyone can upload',
   '只有管理员和 Core 可以上传': 'Only admins and Core can upload',
   '⬆ 上传文件': '⬆ Upload file',
