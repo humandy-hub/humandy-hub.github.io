@@ -238,7 +238,7 @@ function refreshReport_(T) {
 
   const tag = { qa: '问答 Q&A', sharing: '分享 Sharing', announcement: '公告 Announcement' };
   out['讨论 Posts'] = live('Posts').sort(newest('createdAt')).map(function (p) {
-    return [pageCell_('/post/' + p.id, p.title), cell_(tag[p.tag] || p.tag), cell_(p.body.replace(/\s+/g, ' ').slice(0, 150)), cell_(who(p.authorId)), cell_(ymd_(p.createdAt)), cell_(Number(p.commentCount) || '')];
+    return [pageCell_('/post/' + p.id, p.title), cell_(tag[p.tag] || p.tag), cell_(p.body.replace(/\s+/g, ' ').slice(0, 150)), cell_(p.authorId ? who(p.authorId) : '系统 System'), cell_(ymd_(p.createdAt)), cell_(Number(p.commentCount) || '')];
   });
 
   const when = function (e, v) { return e.allDay === '1' || isDate_(v) ? ymd_(v) : Utilities.formatDate(new Date(toMs_(v)), APP.TZ, 'yyyy-MM-dd HH:mm'); };

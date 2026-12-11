@@ -778,3 +778,4 @@ a.share { color: var(--ink-2); }
 .page-head h1, .members-head h2, .lib-head h2 { font-size: 25px; font-weight: 500; letter-spacing: .14em; line-height: 1.35; text-transform: uppercase; }
 :lang(zh) .page-head h1, :lang(zh) .members-head h2, :lang(zh) .lib-head h2 { font-size: 27px; letter-spacing: .1em; }
 .page-head h1::after, .members-head h2::after, .lib-head h2::after { content: ""; display: block; width: 44px; height: 1px; background: var(--gold); margin-top: 12px; }
+.two-lang, .row-main b, .post-card h3, .post-full h1 { white-space: pre-line; }

@@ -1,7 +1,7 @@
 import { call } from '../api.js';
 import { state, user, userName, activeUsers, isAdmin } from '../store.js';
 import { $, esc, avatar, fmt, ymd, todayStr, addDays, weekdayIdx, renderBody, modal, confirmBox, toast, attachMentions, ago } from '../util.js';
-import { t, LOCALE } from '../i18n.js';
+import { tSys, t, LOCALE } from '../i18n.js';
 import { icon } from '../icons.js';
 import { rank } from './access.js';
 import { saveBtn, bindSaveBtns } from '../bookmarks.js';
@@ -23,7 +23,7 @@ async function load() {
 }
 const sectionOf = (id) => D.sections.find((s) => s.id === id);
 const projectOf = (id) => D.projects.find((p) => p.id === id);
-const stageName = (sec, id) => t(sec?.stages.find((s) => s.id === id)?.name || id || '');
+const stageName = (sec, id) => tSys(sec?.stages.find((s) => s.id === id)?.name || id || '');
 const isClosed = (p) => { const s = sectionOf(p.sectionId); return s && s.stages.length > 1 && p.stage === s.stages[s.stages.length - 1].id; };
 const tasksOf = (pid) => D.tasks.filter((x) => x.projectId === pid);
 const overdue = (d, done) => d && !done && d < todayStr();
@@ -61,7 +61,7 @@ function shell(active, inner) {
         </nav>
         <div class="pm-label">${t('分类')}</div>
         <nav>
-          ${D.sections.map((s) => `<a class="pm-link ${active === 's:' + s.id ? 'active' : ''}" href="#/projects/s/${s.id}"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i><span>${esc(t(s.name))}</span><small>${counts[s.id] || 0}</small></a>`).join('') || `<p class="muted small pm-empty">${t('还没有分类')}</p>`}
+          ${D.sections.map((s) => `<a class="pm-link ${active === 's:' + s.id ? 'active' : ''}" href="#/projects/s/${s.id}"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i><span>${esc(s.name)}</span><small>${counts[s.id] || 0}</small></a>`).join('') || `<p class="muted small pm-empty">${t('还没有分类')}</p>`}
         </nav>
         ${isAdmin() ? `<div class="pm-label">${t('管理员')}</div><nav>${link('sections', '#/projects/sections', 'settings', t('管理分类'))}</nav>` : ''}
       </aside>
@@ -193,9 +193,9 @@ export async function dashboard() {
       ${D.sections.map((s) => {
         const ps = D.projects.filter((p) => p.sectionId === s.id);
         return `<a class="card pad sec-card" href="#/projects/s/${s.id}">
-          <div class="sec-card-head"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i><b>${esc(t(s.name))}</b><small class="muted">${t('{n} 个项目', { n: ps.length })}</small></div>
-          <div class="stage-bar">${s.stages.map((st) => { const n = ps.filter((p) => p.stage === st.id).length; return n ? `<span style="flex:${n};background:${esc(s.color || '#6b6f76')}" title="${esc(t(st.name))}: ${n}"></span>` : ''; }).join('') || '<span class="empty-bar"></span>'}</div>
-          <div class="stage-list">${s.stages.map((st) => `<span>${esc(t(st.name))} <b>${ps.filter((p) => p.stage === st.id).length}</b></span>`).join('')}</div>
+          <div class="sec-card-head"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i><b>${esc(s.name)}</b><small class="muted">${t('{n} 个项目', { n: ps.length })}</small></div>
+          <div class="stage-bar">${s.stages.map((st) => { const n = ps.filter((p) => p.stage === st.id).length; return n ? `<span style="flex:${n};background:${esc(s.color || '#6b6f76')}" title="${esc(tSys(st.name))}: ${n}"></span>` : ''; }).join('') || '<span class="empty-bar"></span>'}</div>
+          <div class="stage-list">${s.stages.map((st) => `<span>${esc(tSys(st.name))} <b>${ps.filter((p) => p.stage === st.id).length}</b></span>`).join('')}</div>
         </a>`;
       }).join('') || `<div class="card pad muted">${isAdmin() ? t('先到「管理分类」建立第一个分类。') : t('还没有分类，请联系管理员建立')}</div>`}
     </div>`);
@@ -320,7 +320,7 @@ export async function allTasks(query) {
       <label class="search">${icon('search', 15)}<input id="q" placeholder="${t('搜寻任务或项目')}" value="${esc(query.get('q') || '')}"></label>
       <select id="who"><option value="">${t('所有负责人')}</option><option value="none" ${f.who === 'none' ? 'selected' : ''}>${t('未指派')}</option>${activeUsers().map((u) => `<option value="${u.id}" ${f.who === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
       <select id="st"><option value="">${t('所有状态')}</option><option value="open" ${f.st === 'open' ? 'selected' : ''}>${t('未完成')}</option>${Object.entries(S).map(([k, l]) => `<option value="${k}" ${f.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <select id="sec"><option value="">${t('所有分类')}</option>${D.sections.map((s) => `<option value="${s.id}" ${f.sec === s.id ? 'selected' : ''}>${esc(t(s.name))}</option>`).join('')}</select>
+      <select id="sec"><option value="">${t('所有分类')}</option>${D.sections.map((s) => `<option value="${s.id}" ${f.sec === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
     </div>
     ${view === 'board' ? `
       <div class="board">${Object.keys(S).map((st) => {
@@ -385,7 +385,7 @@ export async function section(id, query) {
       </div>`;
   };
   $('#view').innerHTML = shell('s:' + id, `
-    <div class="page-head"><div><div class="eyebrow"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i> ${t('分类')}</div><h1>${esc(t(s.name))}</h1><p class="muted small">${t('{n} 个项目', { n: list.length })}</p></div>
+    <div class="page-head"><div><div class="eyebrow"><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i> ${t('分类')}</div><h1>${esc(s.name)}</h1><p class="muted small">${t('{n} 个项目', { n: list.length })}</p></div>
       <div class="head-actions">
         ${can(s, 'manage') ? `<button class="btn btn-ghost btn-sm" id="sec-edit">${icon('settings', 15)} ${t('设定')}</button>` : ''}
         <button class="btn btn-ghost btn-sm" id="export">${icon('download', 15)} ${t('导出 CSV')}</button>
@@ -398,7 +398,7 @@ export async function section(id, query) {
     </div>
     ${view === 'board'
       ? `<div class="board">${s.stages.map((st) => { const col = list.filter((p) => p.stage === st.id); return `
-          <div class="col" data-drop="${esc(st.id)}"><div class="col-head"><i class="st-dot" style="background:${esc(s.color || '#6b6f76')}"></i>${esc(t(st.name))}<small>${col.length}</small></div>
+          <div class="col" data-drop="${esc(st.id)}"><div class="col-head"><i class="st-dot" style="background:${esc(s.color || '#6b6f76')}"></i>${esc(tSys(st.name))}<small>${col.length}</small></div>
             <div class="col-body">${col.map(card).join('') || `<div class="drop-hint">${t('拖到这里')}</div>`}</div></div>`; }).join('')}</div>`
       : `<div class="card table-wrap"><table class="tbl"><thead><tr><th>${t('项目')}</th><th>${t('客户')}</th><th>${t('阶段')}</th><th>${t('负责人')}</th><th>${t('任务进度')}</th><th>${t('截止日')}</th><th>${t('更新')}</th></tr></thead><tbody>
           ${list.map((p) => { const pr = progress(p.id); return `<tr>
@@ -478,11 +478,11 @@ export async function detail(id, query = hashQuery(), force = false) {
   const counts = { tasks: openCount, files: fileCount };
   const idx = s.stages.findIndex((x) => x.id === p.stage);
   $('#view').innerHTML = shell('s:' + s.id, `
-    <a class="back" href="#/projects/s/${s.id}">${icon('arrowLeft', 15)} ${esc(t(s.name))}</a>
+    <a class="back" href="#/projects/s/${s.id}">${icon('arrowLeft', 15)} ${esc(s.name)}</a>
     <div class="page-head"><div>${p.client ? `<div class="eyebrow">${esc(p.client)}</div>` : ''}<h1>${esc(p.title)}</h1><div class="p-sub">${healthPill(health(p))}${dueText(p.dueDate, isClosed(p))}<span class="person small">${avatar(user(p.ownerId), 20)} ${esc(userName(p.ownerId))}</span></div></div>
       <div class="head-actions">${saveBtn('project', p.id)}${p.canEdit ? `<button class="btn btn-ghost btn-sm" id="p-edit">${icon('edit', 15)} ${t('编辑')}</button>` : ''}
         ${p.canDelete ? `<button class="btn btn-ghost btn-sm danger-text" id="p-del" aria-label="${t('删除')}">${icon('trash', 15)}</button>` : ''}</div></div>
-    <div class="stage-track">${s.stages.map((st, i) => `<button class="stage-step ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}" data-stage="${esc(st.id)}" ${p.canEdit ? '' : 'disabled'}><span>${i + 1}</span>${esc(t(st.name))}</button>`).join('')}</div>
+    <div class="stage-track">${s.stages.map((st, i) => `<button class="stage-step ${i < idx ? 'past' : ''} ${i === idx ? 'current' : ''}" data-stage="${esc(st.id)}" ${p.canEdit ? '' : 'disabled'}><span>${i + 1}</span>${esc(tSys(st.name))}</button>`).join('')}</div>
     <nav class="p-tabs">${TABS().map(([k, l, ic]) => `<a class="${k === tab ? 'active' : ''}" href="${link(k)}">${icon(ic, 15)} ${l}${counts[k] ? ` <small>${counts[k]}</small>` : ''}</a>`).join('')}</nav>
     <div id="p-body"></div>`);
   bindShell(s.id);
@@ -550,7 +550,7 @@ function tabHome(box, { id, p, s, d, again, link, fileCount }) {
       </div>
       <aside class="card pad facts">
         <dl>
-          <dt>${t('阶段')}</dt><dd><span class="pill">${esc(t(s.stages.find((x) => x.id === p.stage)?.name || ''))}</span></dd>
+          <dt>${t('阶段')}</dt><dd><span class="pill">${esc(tSys(s.stages.find((x) => x.id === p.stage)?.name || ''))}</span></dd>
           <dt>${t('负责人')}</dt><dd class="person">${avatar(user(p.ownerId), 24)} ${esc(userName(p.ownerId))}</dd>
           <dt>${t('参与成员')}</dt><dd>${people.length ? people.map((m) => `<div class="person">${avatar(user(m), 22)} ${esc(userName(m))}</div>`).join('') : '<span class="muted">—</span>'}</dd>
           <dt>${t('客户')}</dt><dd>${esc(p.client || '—')}</dd>
@@ -693,14 +693,14 @@ function projectForm(p, sectionId) {
   // 只列出可以新增项目的分类（编辑时保留项目原本的分类）
   const secs = D.sections.filter((s) => can(s, 'contribute') || s.id === p?.sectionId);
   const secId = p?.sectionId || sectionId || secs[0]?.id;
-  const stageOptions = (sid, cur) => (sectionOf(sid)?.stages || []).map((st) => `<option value="${esc(st.id)}" ${cur === st.id ? 'selected' : ''}>${esc(t(st.name))}</option>`).join('');
+  const stageOptions = (sid, cur) => (sectionOf(sid)?.stages || []).map((st) => `<option value="${esc(st.id)}" ${cur === st.id ? 'selected' : ''}>${esc(tSys(st.name))}</option>`).join('');
   modal({
     title: p ? t('编辑项目') : t('新项目'),
     wide: true,
     submitText: p ? t('保存') : t('建立'),
     body: `
       <div class="row2">
-        <label>${t('分类')}<select name="sectionId">${secs.map((s) => `<option value="${s.id}" ${s.id === secId ? 'selected' : ''}>${esc(t(s.name))}</option>`).join('')}</select></label>
+        <label>${t('分类')}<select name="sectionId">${secs.map((s) => `<option value="${s.id}" ${s.id === secId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
         <label>${t('阶段')}<select name="stage">${stageOptions(secId, p?.stage)}</select></label>
       </div>
       <label>${t('项目名称')}<input name="title" maxlength="150" required value="${esc(p?.title || '')}" placeholder="${t('例如：ABC 公司 AI 行销内训')}"></label>
@@ -772,8 +772,8 @@ export async function sections() {
       <div class="head-actions"><button class="btn btn-primary btn-sm" id="sec-add">${icon('plus', 15)} ${t('新增项目分类')}</button></div></div>
     <div class="card table-wrap"><table class="tbl"><thead><tr><th>${t('分类')}</th><th>${t('阶段')}</th><th>${t('项目')}</th><th>${t('排序')}</th><th></th></tr></thead><tbody>
       ${D.sections.map((s) => `<tr>
-        <td><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i> <b>${esc(t(s.name))}</b></td>
-        <td><div class="stage-pills">${s.stages.map((st) => `<span class="pill">${esc(t(st.name))}</span>`).join('')}</div></td>
+        <td><i class="sw" style="background:${esc(s.color || '#6b6f76')}"></i> <b>${esc(s.name)}</b></td>
+        <td><div class="stage-pills">${s.stages.map((st) => `<span class="pill">${esc(tSys(st.name))}</span>`).join('')}</div></td>
         <td>${D.projects.filter((p) => p.sectionId === s.id).length}</td><td>${s.sort}</td>
         <td class="right nowrap"><button class="btn btn-ghost btn-sm" data-edit="${s.id}">${t('编辑')}</button> <button class="btn btn-ghost btn-sm danger-text" data-del="${s.id}">${t('删除')}</button></td></tr>`).join('') || `<tr><td colspan="5" class="empty small">${t('还没有分类')}</td></tr>`}
     </tbody></table></div>`);
@@ -789,7 +789,7 @@ export async function sections() {
 
 function sectionForm(s) {
   let stages = (s?.stages || [{ id: 'open', name: '开启' }, { id: 'discuss', name: '讨论' }, { id: 'active', name: '进行中' }, { id: 'closed', name: '结案' }])
-    .map((st) => ({ id: st.id, orig: st.name, name: t(st.name) }));
+    .map((st) => ({ id: st.id, orig: st.name, name: tSys(st.name) }));
   const color = s?.color || COLORS[D.sections.length % COLORS.length];
   modal({
     title: s ? t('编辑分类') : t('新增项目分类'),
@@ -821,7 +821,7 @@ function sectionForm(s) {
     async onSubmit(form) {
       if (!form.name.value.trim()) throw new Error(t('请填写项目分类名称'));
       // 没改过的预设阶段保留原文，这样中英文用户各自看到自己的语言
-      const clean = stages.filter((st) => st.name.trim()).map((st) => ({ id: st.id, name: st.orig && st.name === t(st.orig) ? st.orig : st.name }));
+      const clean = stages.filter((st) => st.name.trim()).map((st) => ({ id: st.id, name: st.orig && st.name === tSys(st.orig) ? st.orig : st.name }));
       if (!clean.length) throw new Error(t('至少要有一个阶段'));
       const saved = await call('sections.save', { id: s?.id, name: form.name.value, color: form.color.value, sort: Number(form.sort.value || 0), stages: clean });
       toast(s ? t('已保存') : t('已建立'));

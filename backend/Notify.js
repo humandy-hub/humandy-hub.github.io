@@ -1,9 +1,12 @@
 /** 站内通知（铃铛）。这里不寄 email：整个平台只有星期一的每周摘要会寄（见 Digest）。 */
 
-/** 中英两种版本的文字：{ zh, en }。站内通知会按每个人选的介面语言显示。 */
+/** 中英两种版本的文字：{ zh, en }。站内通知两种都显示，英文在前。 */
 function bi_(zh, en) { return { zh: zh, en: en }; }
 function zhOf_(t) { return t && typeof t === 'object' ? t.zh : String(t || ''); }
 function enOf_(t) { return t && typeof t === 'object' ? t.en : String(t || ''); }
+
+/** 系统通知双语显示：英文一行，中文一行 */
+function bothText_(n) { return n.textEn && n.textEn !== n.text ? n.textEn + '\n' + n.text : n.text; }
 
 function notify_(userIds, actor, type, text, link) {
   const seen = {};
@@ -48,7 +51,7 @@ function notificationsList_(req, me) {
   return {
     unread: mine.filter(function (n) { return n.read !== '1'; }).length,
     items: mine.slice(0, 50).map(function (n) {
-      return { id: n.id, type: n.type, text: me.lang === 'en' && n.textEn ? n.textEn : n.text, link: n.link, read: n.read === '1', createdAt: n.createdAt };
+      return { id: n.id, type: n.type, text: bothText_(n), link: n.link, read: n.read === '1', createdAt: n.createdAt };
     }),
   };
 }

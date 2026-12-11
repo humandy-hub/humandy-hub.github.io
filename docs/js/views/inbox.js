@@ -3,7 +3,7 @@ import { state, userName, TAGS } from '../store.js';
 import { $, esc, ago } from '../util.js';
 import { icon } from '../icons.js';
 import { bindSaveBtns, saveBtn } from '../bookmarks.js';
-import { t, builtIn } from '../i18n.js';
+import { tSys, t, builtIn } from '../i18n.js';
 
 const KIND_ICON = { post: 'chat', project: 'check', item: 'folder' };
 
@@ -39,7 +39,7 @@ function mentions(d) {
 function saved(d) {
   if (!d.bookmarks.length) return `<div class="empty">${t('还没有收藏。在帖子、项目或资料旁边按「收藏」，就会留在这里，只有你自己看得到。')}</div>`;
   return d.bookmarks.map((b) => row(b.link, KIND_ICON[b.kind], builtIn(b).title,
-    `${esc(b.kind === 'post' ? TAGS[b.sub]?.label || t('讨论区') : t(b.sub))} · ${esc(userName(b.authorId))} · ${ago(b.at)}`, saveBtn(b.kind, b.refId, false))).join('');
+    `${esc(b.kind === 'post' ? TAGS[b.sub]?.label || t('讨论区') : tSys(b.sub))} · ${esc(userName(b.authorId))} · ${ago(b.at)}`, saveBtn(b.kind, b.refId, false))).join('');
 }
 
 function confirm(d) {

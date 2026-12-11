@@ -85,7 +85,7 @@ function inboxData_(req, me) {
   return {
     mentions: Db.all('Notifications')
       .filter(function (n) { return n.userId === me.id && n.type === 'mention'; }).sort(byNew).slice(0, 100)
-      .map(function (n) { return { id: n.id, text: me.lang === 'en' && n.textEn ? n.textEn : n.text, link: n.link, read: n.read === '1', createdAt: n.createdAt }; }),
+      .map(function (n) { return { id: n.id, text: bothText_(n), link: n.link, read: n.read === '1', createdAt: n.createdAt }; }),
     bookmarks: Db.all('Bookmarks').filter(function (b) { return b.userId === me.id; }).sort(byNew)
       .map(function (b) {
         const x = bookmarkTarget_(b.kind, b.refId, me);

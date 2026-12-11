@@ -294,7 +294,7 @@ async function toggleNotif() {
       <div class="panel-list">
         ${d.items.length ? d.items.map((n) => `
           <a class="notif ${n.read ? '' : 'unread'}" href="#${esc(n.link || '/discussion')}" data-id="${n.id}">
-            <div>${esc(n.text)}</div><small class="muted">${ago(n.createdAt)}</small>
+            <div class="two-lang">${esc(n.text)}</div><small class="muted">${ago(n.createdAt)}</small>
           </a>`).join('') : `<div class="empty small">${t('还没有通知')}</div>`}
       </div>`;
     $('#read-all', panel)?.addEventListener('click', async (e) => {

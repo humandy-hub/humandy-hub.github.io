@@ -1,7 +1,7 @@
 import { call } from '../api.js';
 import { state, isAdmin, ROLE_LABEL } from '../store.js';
 import { $, esc, avatar, toast } from '../util.js';
-import { t, LANG } from '../i18n.js';
+import { tSys, t, LANG } from '../i18n.js';
 
 /* 权限表（只有管理员）：每个人在每个项目分类 / 资料库分类的等级 */
 
@@ -52,7 +52,7 @@ export async function view() {
           <tr class="group-row"><th></th>
             ${m.sections.length ? `<th colspan="${m.sections.length}">${t('项目分类')}</th>` : ''}
             ${m.folders.length ? `<th colspan="${m.folders.length}" class="group-start">${t('资料库')}</th>` : ''}</tr>
-          <tr><th>${t('成员')}</th>${cols.map((c, i) => `<th class="${i === m.sections.length && i ? 'group-start' : ''}">${c.area === 'section' ? `<i class="sw" style="background:${esc(c.color || '#6b6f76')}"></i> ` : ''}${esc(t(c.name))}</th>`).join('')}</tr>
+          <tr><th>${t('成员')}</th>${cols.map((c, i) => `<th class="${i === m.sections.length && i ? 'group-start' : ''}">${c.area === 'section' ? `<i class="sw" style="background:${esc(c.color || '#6b6f76')}"></i> ` : ''}${esc(tSys(c.name))}</th>`).join('')}</tr>
         </thead>
         <tbody>
           <tr class="default-row"><td><b>${t('预设（所有人）')}</b><br><small class="muted">${t('新成员也会用这个')}</small></td>

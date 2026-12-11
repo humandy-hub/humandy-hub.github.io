@@ -1,7 +1,7 @@
 import { call } from '../api.js';
 import { state, userName, canManage } from '../store.js';
 import { $, esc, ago, fileSize, modal, confirmBox, toast, fileToBase64, downloadBase64 } from '../util.js';
-import { t } from '../i18n.js';
+import { tSys, t } from '../i18n.js';
 import { rank, levelName, LEVELS } from './access.js';
 import { saveBtn, bindSaveBtns } from '../bookmarks.js';
 
@@ -35,15 +35,15 @@ export async function view(folderId, query) {
         <div class="lib-tree-head"><b>${t('资料库')}</b>${canManage() ? `<button class="link-btn small" id="new-folder">${t('＋ 分类')}</button>` : ''}</div>
         ${folders.map((f) => `
           <a class="lib-folder ${current && f.id === current.id ? 'active' : ''}" href="#/library/${f.id}">
-            <span>📁 ${esc(t(f.name))}</span><small>${f.count}</small>
+            <span>📁 ${esc(tSys(f.name))}</span><small>${f.count}</small>
           </a>`).join('') || `<p class="muted small">${t('还没有分类')}</p>`}
       </aside>
       <section class="lib-main">
         ${current ? `
           <div class="card lib-head">
             <div>
-              <h2>${esc(t(current.name))}</h2>
-              ${current.description ? `<p class="muted">${esc(t(current.description))}</p>` : ''}
+              <h2>${esc(tSys(current.name))}</h2>
+              ${current.description ? `<p class="muted">${esc(tSys(current.description))}</p>` : ''}
               <p class="muted small">${t('你的权限：{level}', { level: levelName(current.myLevel) })}</p>
             </div>
             <div class="lib-actions">
@@ -137,7 +137,7 @@ function folderForm(f) {
 function uploadForm(folder) {
   const max = state.app.maxUploadMb || 25;
   modal({
-    title: t('上传到「{name}」', { name: t(folder.name) }),
+    title: t('上传到「{name}」', { name: tSys(folder.name) }),
     submitText: t('上传'),
     body: `
       <label>${t('文件')}<input type="file" name="file" required></label>
@@ -161,7 +161,7 @@ function uploadForm(folder) {
 
 function linkForm(folder) {
   modal({
-    title: t('贴链接到「{name}」', { name: t(folder.name) }),
+    title: t('贴链接到「{name}」', { name: tSys(folder.name) }),
     body: `
       <label>${t('标题')}<input name="title" maxlength="150" required></label>
       <label>${t('链接')}<input name="url" type="url" required placeholder="https://drive.google.com/…"></label>

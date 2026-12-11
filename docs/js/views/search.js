@@ -2,7 +2,7 @@ import { call } from '../api.js';
 import { user, TAGS, EVENT_TYPES } from '../store.js';
 import { $, esc, ago, fmt, loading } from '../util.js';
 import { icon } from '../icons.js';
-import { t, LANG, builtIn } from '../i18n.js';
+import { tSys, t, LANG, builtIn } from '../i18n.js';
 
 const KINDS = [['post', t('讨论区'), 'chat'], ['project', t('项目'), 'board'], ['task', LANG === 'en' ? 'Tasks' : t('任务'), 'check'], ['item', t('资料和文件'), 'folder'], ['event', t('日历'), 'calendar']];
 
@@ -71,7 +71,7 @@ function mark(text, q) {
 }
 
 function result(kind, ic, x, q) {
-  const label = kind === 'post' ? TAGS[x.sub]?.label : kind === 'event' ? EVENT_TYPES[x.sub]?.label : t(x.sub);
+  const label = kind === 'post' ? TAGS[x.sub]?.label : kind === 'event' ? EVENT_TYPES[x.sub]?.label : tSys(x.sub);
   const who = user(x.by)?.name;
   const when = kind === 'event' ? fmt.date(x.at) : kind === 'task' ? (x.done ? t('已完成') : x.dueDate ? fmt.short(x.dueDate) : '') : ago(x.at);
   const sub = [label, who, when].filter(Boolean).map(esc).join(' · ');

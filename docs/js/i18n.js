@@ -44,19 +44,24 @@ export function tErr(msg) {
   return msg;
 }
 
-/** 系统自带的欢迎帖：英文模式显示英文版（同事自己写的帖子不动） */
+/** 名字：只翻译系统预设的分类和阶段；同事自己取的名字一律原样显示 */
+const SYS_NAMES = ['教材与模板', '团队手册、SOP、规定', '每周会议记录', '课程教材、简报模板', '开启', '讨论', '进行中', '结案'];
+export function tSys(s) { return SYS_NAMES.includes(s) ? t(s) : s; }
+
+/** 系统发的欢迎帖：双语，先英文后中文。同事写的帖子一个字都不动 */
 export function builtIn(p) {
-  return LANG === 'en' && p && p.title === '欢迎来到 Humandy Hub：东西该放哪里？' ? { ...p, title: t(p.title), body: WELCOME_EN } : p;
+  if (!p || p.authorId || p.by || p.title !== '欢迎来到 Humandy Hub：东西该放哪里？') return p;
+  if (p.body && !p.body.startsWith('四句话记住就好')) return p;
+  return { ...p, title: EN[p.title] + '\n' + p.title, body: WELCOME_EN + '\n\n— — —\n\n' + String(p.body || '').replace('（第 2 版推出）', '') };
 }
 const WELCOME_EN = `Four things to remember:
-
 💬 Needs a reply → Discussion (Q&A / Sharing / Announcement)
 📁 To keep, find and download → Library (Handbooks, Meeting Minutes…)
 ✅ Has an owner, stages and a result → Projects
 📅 Has a date → Calendar
 
 Type @name in a post or comment to mention a teammate. They will be notified.
-Please fill in your busy days under Calendar → My availability so everyone can see them.`;
+Please fill in your busy days under Calendar so everyone can see them.`;
 
 const EN = {
   /* ---- 系统自带的分类、帖子 ---- */

@@ -102,27 +102,27 @@ function digestFor_(user, today) {
   const push = function (title, lines, max) {
     if (!lines.length) return;
     const more = lines.length - max;
-    out.push({ title: title, lines: more > 0 ? lines.slice(0, max).concat([{ sub: '还有 ' + more + ' 项 · ' + more + ' more' }]) : lines });
+    out.push({ title: title, lines: more > 0 ? lines.slice(0, max).concat([{ sub: more + ' more · 还有 ' + more + ' 项' }]) : lines });
   };
 
-  push('这个星期的会议和活动 · Meetings and events this week', eventsOf_(user, today, week).map(function (e) {
+  push('Meetings and events this week · 这个星期的会议和活动', eventsOf_(user, today, week).map(function (e) {
     const time = e.allDay === '1' ? '' : ' ' + Utilities.formatDate(new Date(toMs_(e.start)), APP.TZ, 'HH:mm');
     return { text: e.title + (e.location ? ' · ' + e.location : ''), sub: dayBoth_(ymd_(e.start), time), link: '/calendar' };
   }), 10);
 
-  push('我的任务 · My tasks', openTasksOf_(user).filter(function (t) { return t.dueDate <= week; }).map(function (t) {
-    return { text: t.title + ' · ' + t.project, sub: (t.dueDate < today ? '逾期 Overdue · ' : '') + dayBoth_(t.dueDate, ''), late: t.dueDate < today, link: '/projects/p/' + t.projectId };
+  push('My tasks · 我的任务', openTasksOf_(user).filter(function (t) { return t.dueDate <= week; }).map(function (t) {
+    return { text: t.title + ' · ' + t.project, sub: (t.dueDate < today ? 'Overdue 逾期 · ' : '') + dayBoth_(t.dueDate, ''), late: t.dueDate < today, link: '/projects/p/' + t.projectId };
   }), 10);
 
-  push('还没确认的公告 · Announcements to confirm', unreadAnnouncements_(user).map(function (p) {
+  push('Announcements to confirm · 还没确认的公告', unreadAnnouncements_(user).map(function (p) {
     return { text: p.title, link: '/post/' + p.id };
   }), 5);
 
   const since = Date.now() - 7 * 864e5;
-  push('提到我，还没看 · Mentions you have not seen', Db.all('Notifications')
+  push('Mentions you have not seen · 提到我，还没看', Db.all('Notifications')
     .filter(function (n) { return n.userId === user.id && n.type === 'mention' && n.read !== '1' && toMs_(n.createdAt) > since; })
     .sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; })
-    .map(function (n) { return { text: n.text, sub: n.textEn && n.textEn !== n.text ? n.textEn : '', link: n.link }; }), 5);
+    .map(function (n) { return { text: n.textEn || n.text, sub: n.textEn && n.textEn !== n.text ? n.text : '', link: n.link }; }), 5);
 
   return out;
 }
@@ -136,9 +136,9 @@ function dayLabel_(d, en) {
     : m + '月' + day + '日（' + '日一二三四五六'.charAt(wk) + '）';
 }
 
-/** 中英两种写法的日期：12月14日（一） · Mon 14/12 10:00 */
+/** 中英两种写法的日期：Mon 14/12 · 12月14日（一） 10:00 */
 function dayBoth_(d, time) {
-  return dayLabel_(d, false) + ' · ' + dayLabel_(d, true) + (time || '');
+  return dayLabel_(d, true) + ' · ' + dayLabel_(d, false) + (time || '');
 }
 
 function digestHtml_(user, sections) {
@@ -153,11 +153,11 @@ function digestHtml_(user, sections) {
   }).join('');
   const name = escapeHtml_(user.name || '');
   return '<div style="font-family:Arial,\'Microsoft YaHei\',\'PingFang SC\',sans-serif;font-size:14px;line-height:1.5;max-width:560px;color:#222">' +
-    '<p style="margin-bottom:0">早安' + (name ? '，' + name : '') + '。这个星期跟你有关的事：</p>' +
-    '<p style="margin-top:2px;color:#555">Good morning' + (name ? ', ' + name : '') + '. Here is what concerns you this week:</p>' + rows +
-    '<p style="margin-top:24px"><a href="' + siteLink_('/discussion') + '">打开 Open ' + escapeHtml_(SETTINGS.APP_NAME) + '</a></p>' +
-    '<p style="color:#888;font-size:12px">每个星期一一封，没有跟你有关的事就不寄。不想收：在平台「编辑我的资料」取消勾选「每周摘要 email」。<br>' +
-    'Sent once a week on Monday, only when something concerns you. To turn it off: My profile → untick "Weekly summary email".</p></div>';
+    '<p style="margin-bottom:0">Good morning' + (name ? ', ' + name : '') + '. Here is what concerns you this week:</p>' +
+    '<p style="margin-top:2px;color:#555">早安' + (name ? '，' + name : '') + '。这个星期跟你有关的事：</p>' + rows +
+    '<p style="margin-top:24px"><a href="' + siteLink_('/discussion') + '">Open 打开 ' + escapeHtml_(SETTINGS.APP_NAME) + '</a></p>' +
+    '<p style="color:#888;font-size:12px">Sent once a week on Monday, only when something concerns you. To turn it off: My profile → untick "Weekly summary email".<br>' +
+    '每个星期一一封，没有跟你有关的事就不寄。不想收：在平台「编辑我的资料」取消勾选「每周摘要 email」。</p></div>';
 }
 
 /** 星期一早上 8 点自动执行 */
@@ -173,7 +173,7 @@ function weeklyDigest() {
       if (MailApp.getRemainingDailyQuota() - 1 < APP.EMAIL_RESERVE) return;
       MailApp.sendEmail({
         to: u.email,
-        subject: '[' + SETTINGS.APP_NAME + '] 本周摘要 Your week · ' + dayBoth_(today, ''),
+        subject: '[' + SETTINGS.APP_NAME + '] Your week 本周摘要 · ' + dayBoth_(today, ''),
         htmlBody: digestHtml_(u, sections),
         name: SETTINGS.APP_NAME,
       });
