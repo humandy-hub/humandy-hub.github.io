@@ -46,8 +46,8 @@ const ANYWHERE = /^(auth|notifications|profile|bookmarks|files)\.|\.(download|up
 const READS = /^(search|bootstrap|access\.matrix)$|\.(list|get|data|items|folders|overview|upcoming)$/;
 const never = () => new Promise(() => {});
 
-/* 动到项目、资料库、文件之后，叫后台在背景整理 Drive 文件夹（不用等它） */
-const TIDY = /^(projects\.(save|delete)|sections\.(save|delete)|library\.(saveFolder|deleteFolder|upload|addLink|delete)|files\.(folder|link|update|delete|announce))$/;
+/* 改了资料之后，叫后台在背景整理 Drive 文件夹和「记录」表格（不用等它） */
+const TIDY = /^(projects|sections|tasks|posts|comments|events|availability|sales|users|profile)\.(save|create|update|add|delete)$|^library\.(saveFolder|deleteFolder|upload|addLink|delete)$|^files\.(folder|link|update|delete|announce)$/;
 let tidyTimer = 0;
 function tidyDrive() {
   clearTimeout(tidyTimer);
