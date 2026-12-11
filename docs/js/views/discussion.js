@@ -2,7 +2,7 @@ import { call } from '../api.js';
 import { state, user, userName, canManage, isAdmin, TAGS } from '../store.js';
 import { $, esc, avatar, ago, fmt, renderBody, modal, confirmBox, toast, attachMentions } from '../util.js';
 import { upNextCard, startCountdowns } from './calendar.js';
-import { t } from '../i18n.js';
+import { t, builtIn } from '../i18n.js';
 import { saveBtn, bindSaveBtns } from '../bookmarks.js';
 
 const FILTERS = [['all', t('全部')], ['qa', 'Q&A'], ['sharing', 'Sharing'], ['announcement', 'Announcement']];
@@ -44,7 +44,8 @@ export async function list(query) {
   $('#new-post').addEventListener('click', () => postForm());
 }
 
-function postCard(p) {
+function postCard(p0) {
+  const p = builtIn(p0);
   const a = user(p.authorId);
   return `
     <a class="card post-card ${p.pinned ? 'pinned' : ''}" href="#/post/${p.id}">
@@ -108,7 +109,8 @@ function confirmBar(r) {
 
 export async function detail(id) {
   const view = $('#view');
-  const { post: p, comments } = await call('posts.get', { id });
+  const { post, comments } = await call('posts.get', { id });
+  const p = builtIn(post);
   const mine = p.authorId === state.me.id;
   view.innerHTML = `
     <div class="narrow">
@@ -183,7 +185,7 @@ export async function detail(id) {
     await call('posts.pin', { id: p.id, pinned: !p.pinned });
     detail(p.id);
   });
-  $('#edit')?.addEventListener('click', () => postForm(p));
+  $('#edit')?.addEventListener('click', () => postForm(post));
   $('#del')?.addEventListener('click', async () => {
     if (!(await confirmBox(t('确定删除这篇帖子？（管理员可以从资料表找回）'), t('删除')))) return;
     await call('posts.delete', { id: p.id });

@@ -2,7 +2,7 @@ import { call } from '../api.js';
 import { user, TAGS, EVENT_TYPES } from '../store.js';
 import { $, esc, ago, fmt, loading } from '../util.js';
 import { icon } from '../icons.js';
-import { t, LANG } from '../i18n.js';
+import { t, LANG, builtIn } from '../i18n.js';
 
 const KINDS = [['post', t('讨论区'), 'chat'], ['project', t('项目'), 'board'], ['task', LANG === 'en' ? 'Tasks' : t('任务'), 'check'], ['item', t('资料和文件'), 'folder'], ['event', t('日历'), 'calendar']];
 
@@ -71,9 +71,9 @@ function mark(text, q) {
 }
 
 function result(kind, ic, x, q) {
-  const label = kind === 'post' ? TAGS[x.sub]?.label : kind === 'event' ? EVENT_TYPES[x.sub]?.label : x.sub;
+  const label = kind === 'post' ? TAGS[x.sub]?.label : kind === 'event' ? EVENT_TYPES[x.sub]?.label : t(x.sub);
   const who = user(x.by)?.name;
   const when = kind === 'event' ? fmt.date(x.at) : kind === 'task' ? (x.done ? t('已完成') : x.dueDate ? fmt.short(x.dueDate) : '') : ago(x.at);
   const sub = [label, who, when].filter(Boolean).map(esc).join(' · ');
-  return `<div class="row-line"><a class="row-main" href="#${esc(x.link)}"><span class="row-ic">${icon(ic, 17)}</span><span class="grow"><b>${mark(x.title, q)}</b>${x.snippet ? `<span class="row-snip">${mark(x.snippet, q)}</span>` : ''}<small class="muted">${sub}</small></span></a></div>`;
+  return `<div class="row-line"><a class="row-main" href="#${esc(x.link)}"><span class="row-ic">${icon(ic, 17)}</span><span class="grow"><b>${mark(builtIn(x).title, q)}</b>${x.snippet && builtIn(x) === x ? `<span class="row-snip">${mark(x.snippet, q)}</span>` : ''}<small class="muted">${sub}</small></span></a></div>`;
 }

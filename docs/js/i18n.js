@@ -44,7 +44,27 @@ export function tErr(msg) {
   return msg;
 }
 
+/** 系统自带的欢迎帖：英文模式显示英文版（同事自己写的帖子不动） */
+export function builtIn(p) {
+  return LANG === 'en' && p && p.title === '欢迎来到 Humandy Hub：东西该放哪里？' ? { ...p, title: t(p.title), body: WELCOME_EN } : p;
+}
+const WELCOME_EN = `Four things to remember:
+
+💬 Needs a reply → Discussion (Q&A / Sharing / Announcement)
+📁 To keep, find and download → Library (Handbooks, Meeting Minutes…)
+✅ Has an owner, stages and a result → Projects
+📅 Has a date → Calendar
+
+Type @name in a post or comment to mention a teammate. They will be notified.
+Please fill in your busy days under Calendar → My availability so everyone can see them.`;
+
 const EN = {
+  /* ---- 系统自带的分类、帖子 ---- */
+  '教材与模板': 'Materials & Templates',
+  '团队手册、SOP、规定': 'Team handbooks, SOPs and policies',
+  '每周会议记录': 'Weekly meeting records',
+  '课程教材、简报模板': 'Course materials and slide templates',
+  '欢迎来到 Humandy Hub：东西该放哪里？': 'Welcome to Humandy Hub: where does everything go?',
   /* ---- 选择语言 / 登录 ---- */
   '团队内部平台 · 只限核心成员': 'Team platform · Core Member only',
   '演示模式：资料只存在这台电脑的浏览器，不会连到 Google。选一个身份进去看看。': 'Demo mode: data stays in this browser only and never reaches Google. Pick a person to look around.',

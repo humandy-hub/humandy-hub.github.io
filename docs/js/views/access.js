@@ -52,7 +52,7 @@ export async function view() {
           <tr class="group-row"><th></th>
             ${m.sections.length ? `<th colspan="${m.sections.length}">${t('项目分类')}</th>` : ''}
             ${m.folders.length ? `<th colspan="${m.folders.length}" class="group-start">${t('资料库')}</th>` : ''}</tr>
-          <tr><th>${t('成员')}</th>${cols.map((c, i) => `<th class="${i === m.sections.length && i ? 'group-start' : ''}">${c.area === 'section' ? `<i class="sw" style="background:${esc(c.color || '#6b6f76')}"></i> ` : ''}${esc(c.name)}</th>`).join('')}</tr>
+          <tr><th>${t('成员')}</th>${cols.map((c, i) => `<th class="${i === m.sections.length && i ? 'group-start' : ''}">${c.area === 'section' ? `<i class="sw" style="background:${esc(c.color || '#6b6f76')}"></i> ` : ''}${esc(t(c.name))}</th>`).join('')}</tr>
         </thead>
         <tbody>
           <tr class="default-row"><td><b>${t('预设（所有人）')}</b><br><small class="muted">${t('新成员也会用这个')}</small></td>
